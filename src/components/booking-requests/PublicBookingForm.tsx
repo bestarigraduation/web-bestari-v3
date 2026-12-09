@@ -39,10 +39,6 @@ interface SessionDraft {
 
 const MAX_SESSIONS = 5;
 
-/**
- * Foto latar hero: public/images/bestari/hero-photo.jpg (landscape, disarankan min 2000px).
- * Ganti file ini untuk mengganti foto; kodenya tidak perlu diubah.
- */
 const HERO_BG = "url('/images/bestari/hero-photo.jpg')";
 
 function newDraft(base?: Partial<SessionDraft>): SessionDraft {
@@ -59,7 +55,6 @@ function newDraft(base?: Partial<SessionDraft>): SessionDraft {
   };
 }
 
-/** Rentang jam "06.00-07.00" -> [menitMulai, menitSelesai]; null jika tidak terbaca. */
 function parseRange(text: string): [number, number] | null {
   const m = text.match(/(\d{1,2})\s*[:.]\s*(\d{2})\D+(\d{1,2})\s*[:.]\s*(\d{2})/);
   if (m) return [Number(m[1]) * 60 + Number(m[2]), Number(m[3]) * 60 + Number(m[4])];
@@ -81,7 +76,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const [selectedYear, setSelectedYear] = useState<number>(2027);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState(true);
 
-  // Data diri berlaku untuk semua sesi; paket, tanggal, jam, lokasi, dan catatan diisi per sesi.
   const [clientName, setClientName] = useState('');
   const [phone, setPhone] = useState('');
   const [instagram, setInstagram] = useState('');
@@ -93,7 +87,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const patchActive = (patch: Partial<SessionDraft>) =>
     setSessions(prev => prev.map((x, i) => (i === activeIdx ? { ...x, ...patch } : x)));
 
-  // Alias agar bagian formulir di bawah tetap membaca nilai sesi yang sedang dibuka.
   const region: Region = cur.region;
   const selectedPackageId = cur.packageId;
   const selectedAddons = cur.addons;
@@ -102,7 +95,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const photoLocation = cur.photoLocation;
   const notes = cur.notes;
   const setSelectedPackageId = (v: string) => patchActive({ packageId: v });
-  // Ganti area sesi aktif: paket ikut direset ke paket pertama area tersebut.
   const setRegion = (r: Region) =>
     patchActive({
       region: r,
@@ -118,7 +110,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const [submittedRequests, setSubmittedRequests] = useState<BookingRequest[]>([]);
   const [sentEarlier, setSentEarlier] = useState<BookingRequest[]>([]);
 
-  // Form bertahap: satu langkah per layar. Langkah Add-On dilewati jika tidak ada add-on aktif.
   const stepIds = addons.length > 0 ? ['area', 'paket', 'addon', 'data'] : ['area', 'paket', 'data'];
   const STEP_LABEL: Record<string, string> = { area: 'Area', paket: 'Paket', addon: 'Add-On', data: 'Data' };
   const [stepIdx, setStepIdx] = useState(0);
@@ -191,7 +182,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     [packages, region]
   );
 
-  // Paket sebuah sesi selalu dicari di area milik sesi itu sendiri.
   const packageOf = (d: SessionDraft) => {
     const list = packagesOfRegion(d.region);
     return list.find(p => p.id === d.packageId) || list[0] || null;
@@ -201,7 +191,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const priceOf = (d: SessionDraft) => (packageOf(d)?.price || 0) + addonsTotalOf(d);
 
   const activePackage = packageOf(cur);
-  const addonsTotal = addonsTotalOf(cur);
   const totalPrice = sessions.reduce((sum, d) => sum + priceOf(d), 0);
   const multi = sessions.length > 1;
 
@@ -212,8 +201,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
   const addSession = () => {
     if (sessions.length >= MAX_SESSIONS) return;
-    // Sesi baru mulai dari langkah 1 (pilih area lagi). Area, paket, tanggal, dan lokasi sesi
-    // sebelumnya disalin sebagai nilai awal; jam dikosongkan agar diisi sendiri.
     const last = sessions[sessions.length - 1];
     setSessions(prev => [
       ...prev,
@@ -236,7 +223,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     setActiveIdx(prev => Math.max(0, Math.min(prev > idx ? prev - 1 : prev, sessions.length - 2)));
   };
 
-  /** Cek jam bentrok antar-sesi di tanggal yang sama. Mengembalikan pesan, atau '' jika aman. */
   const findSessionProblem = (): string => {
     for (let i = 0; i < sessions.length; i++) {
       if (sessions.length > 1 && !sessions[i].sessionTime.trim()) {
@@ -260,7 +246,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     return '';
   };
 
-  /** Kirim satu sesi sebagai satu booking request. Melempar Error berisi pesan untuk pengguna. */
   const sendOne = async (
     d: SessionDraft,
     sessionNo: number,
@@ -277,6 +262,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         : {};
 
     let created: BookingRequest | null = null;
+    let savedToExpress = false;
     let serverError = '';
     try {
       const res = await fetch('/api/public/booking', {
@@ -304,11 +290,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
       } | null;
       if (res.ok && data?.ok && data.request) {
         created = data.request;
+        savedToExpress = true;
       } else if (res.status === 400 || res.status === 429) {
         serverError = data?.error || 'Data formulir reservasi tidak valid.';
       }
     } catch {
-      // Jika API tidak terjangkau, lanjut ke penyimpanan langsung Firestore di bawah.
+      // Lanjut ke penyimpanan langsung Supabase di bawah.
     }
     if (serverError) throw new Error(serverError);
 
@@ -346,8 +333,11 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
     try {
       await submitPublicBookingToFirestore(created);
-    } catch {
-      // Abaikan jika sudah tersimpan lewat API server.
+    } catch (cloudErr) {
+      if (!savedToExpress) {
+        const detail = cloudErr instanceof Error ? cloudErr.message : 'Gagal menyimpan ke database cloud.';
+        throw new Error(`Reservasi gagal tersimpan ke server (${detail}). Coba kirim ulang.`);
+      }
     }
     return created;
   };
@@ -375,7 +365,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         try {
           done.push(await sendOne(sessions[i], no, total, groupId));
         } catch (err) {
-          // Sesi yang sudah terkirim dibuang dari formulir supaya tidak terkirim dua kali saat dicoba ulang.
           if (done.length > 0) {
             setSentEarlier(prev => [...prev, ...done]);
             setSessions(prev => prev.slice(done.length));
@@ -457,13 +446,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
       {submittedRequests.length === 0 && (
         <section aria-label="Pembuka" className="relative min-h-[100svh] overflow-hidden flex items-end">
-          {/* Foto bergerak pelan (efek sinematik) */}
           <div aria-hidden="true" className="hero-photo-wrap absolute inset-y-0 right-0 w-full md:w-[66%] overflow-hidden">
             <div className="hero-kenburns absolute inset-0 bg-cover" style={{ backgroundImage: HERO_BG, backgroundPosition: '35% 20%' }} />
-            {/* Cahaya hangat yang menyapu foto */}
             <div className="hero-lightsweep absolute inset-0" />
           </div>
-          {/* Partikel debu cahaya */}
           <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
             {Array.from({ length: 40 }, (_, i) => (
               <span
@@ -482,7 +468,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               />
             ))}
           </div>
-          {/* Gradasi supaya tulisan selalu terbaca */}
           <div
             aria-hidden="true"
             className="absolute inset-0"
@@ -567,7 +552,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     </span>
                   )}
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#9CA1AD]">Area &amp; Kampus</span>
+                    <span className="text-[#9CA1AD]">Area & Kampus</span>
                     <span className="font-semibold text-[#F2F1ED] text-right">
                       {r.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {r.campus}
                     </span>
@@ -664,7 +649,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               </p>
             </div>
 
-            {/* Sesi booking: satu klien bisa memesan lebih dari satu sesi (jam / paket berbeda) */}
             <section aria-label="Sesi booking" className="space-y-3">
               <div className="flex flex-wrap items-stretch gap-2" role="tablist">
                 {sessions.map((d, i) => {
@@ -727,9 +711,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             </section>
 
             <div key={stepId} className="wizard-step">
-            {/* Left Column: Package & Addons */}
             <div className="max-w-3xl mx-auto w-full space-y-12">
-              {/* Region Selector */}
               {stepId === 'area' && (
               <section className="pt-5 border-t border-[#F2F1ED]/15 space-y-5">
                 <div className="flex items-end justify-between gap-2">
@@ -766,7 +748,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               </section>
               )}
 
-              {/* Package Cards */}
               {stepId === 'paket' && (
               <section className="pt-5 border-t border-[#F2F1ED]/15 space-y-5">
                 <div id="sec-paket" className="scroll-mt-8 space-y-1.5">
@@ -814,7 +795,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               </section>
               )}
 
-              {/* Optional Add-ons */}
               {stepId === 'addon' && addons.length > 0 && (
                 <section className="pt-5 border-t border-[#F2F1ED]/15 space-y-5">
                   <div id="sec-addon" className="scroll-mt-8 space-y-1.5">
@@ -866,13 +846,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               )}
             </div>
 
-            {/* Right Column: Client Details & Summary */}
             {stepId === 'data' && (
             <div className="max-w-2xl mx-auto w-full space-y-5">
               <section className="p-6 bg-[#0B0D12]/75 backdrop-blur-md border border-[#F2F1ED]/10 rounded-2xl shadow-2xl space-y-5">
                 <div id="sec-data" className="scroll-mt-8 space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C5A572]">Langkah {stepNo('data')}</p>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#F2F1ED]">Data &amp; Jadwal</h2>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#F2F1ED]">Data & Jadwal</h2>
                   <p className="text-xs sm:text-sm text-[#9CA1AD]">Terakhir. Isi data dan jadwal, lalu kirim.</p>
                 </div>
 
@@ -998,7 +977,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   </div>
                 </div>
 
-                {/* Price Summary */}
                 <div className="p-4 bg-[#06070A]/60 border border-[#F2F1ED]/10 rounded-lg space-y-1.5 text-xs">
                   {sessions.map((d, i) => (
                     <div key={d.key} className="flex justify-between gap-2">
@@ -1048,7 +1026,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             )}
             </div>
 
-            {/* Bar bawah: total harga + navigasi langkah */}
             <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#F2F1ED]/10 bg-[#06070A]/90 backdrop-blur-md">
               <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
                 <button
@@ -1101,4 +1078,4 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
       </main>
     </div>
   );
-};
+}; 
