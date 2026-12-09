@@ -168,7 +168,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
-  // Phase 2: Live Google Drive JPG subfolder photos (when Drive token is connected & folder populated)
+  // Live Google Drive JPG subfolder photos (works for both Admin OAuth and Public API Key)
   const [drivePhotos, setDrivePhotos] = useState<Array<{ id: string; title: string; src: string }>>([]);
   const [isLoadingDriveGallery, setIsLoadingDriveGallery] = useState(false);
   const [isUsingLiveDriveGallery, setIsUsingLiveDriveGallery] = useState(false);
@@ -199,13 +199,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     client?.feedback_skipped
   ]);
 
-  // Load real images from client's Google Drive JPG folder if connected
+  // Load real images from client's Google Drive JPG folder
   useEffect(() => {
     let active = true;
     const createdBlobUrls: string[] = [];
 
     const loadGallery = async () => {
-      const targetFolder = client?.drive_jpg_folder_url;
+      const targetFolder = client?.drive_jpg_folder_url || client?.drive_folder_url;
       const inGalleryStage =
         isLoggedIn &&
         client &&
@@ -230,13 +230,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
       const resolved = await Promise.all(
         listing.photos.map(async (item: DriveGalleryPhoto, index: number) => {
-          // Foto pertama dimuat resolusi penuh; sisanya memakai thumbnail Drive agar galeri tetap ringan
-          const blobUrl = index < 48 ? await fetchDriveImageBlobUrl(item.id) : null;
-          if (blobUrl) createdBlobUrls.push(blobUrl);
+          const mediaUrl = index < 48 ? await fetchDriveImageBlobUrl(item.id) : null;
+          if (mediaUrl && mediaUrl.startsWith('blob:')) {
+            createdBlobUrls.push(mediaUrl);
+          }
           return {
             id: item.code || item.name,
             title: item.name,
-            src: blobUrl || item.thumbnailLink || ''
+            src: mediaUrl || item.thumbnailLink || ''
           };
         })
       );
@@ -257,7 +258,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       active = false;
       createdBlobUrls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [isLoggedIn, client?.id, client?.status, client?.drive_jpg_folder_url]);
+  }, [isLoggedIn, client?.id, client?.status, client?.drive_jpg_folder_url, client?.drive_folder_url]);
 
   // Galeri = mirror folder JPG Google Drive klien. Jika belum ada foto yang diunggah, galeri kosong.
   const samplePhotoGallery = drivePhotos;
@@ -311,7 +312,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     }
   }, [isLoggedIn, client?.id, client?.status, client?.final_access_expires_at, finalAccessDaysRemaining]);
 
-  // Multi-device ID & PIN Authentication (Cloud Firestore + Express API + local fallback)
+  // Multi-device ID & PIN Authentication (Cloud Supabase + Express API + local fallback)
   // Pembatas percobaan login: 5 kali salah → dikunci 10 menit (per perangkat/browser)
   useEffect(() => {
     if (isLoggedIn) {
@@ -499,7 +500,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     }
   };
 
-  // Status pengiriman aksi klien (pilih foto, feedback) ke Firestore
+  // Status pengiriman aksi klien (pilih foto, feedback) ke Supabase
   const [sendStatus, setSendStatus] = useState<PortalSendStatus | null>(null);
 
   useEffect(() => {
@@ -549,7 +550,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         }
       }
     } catch {
-      // Cloud Firestore submission and local callback still apply cleanly
+      // Cloud Supabase submission and local callback still apply cleanly
     }
   };
 
@@ -613,7 +614,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // 1. MANDATORY LOGIN SCREEN (No demo bypass, no auto-login)
   const showLoginScreen = !isLoggedIn || !client;
-  // Layar login memakai foto + percikan api; matikan bokeh global selama layar login tampil.
   useEffect(() => {
     if (!showLoginScreen) return;
     document.body.classList.add('booking-calm');
@@ -622,7 +622,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   if (showLoginScreen) {
     return (
       <div className="min-h-screen bg-[#07080B] text-[#F2F1ED] flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden font-['DM_Sans']">
-        {/* Latar foto sinematik + percikan api (sama dengan halaman depan); fixed supaya tidak melar saat halaman memanjang */}
         <div aria-hidden="true" className="fixed inset-0">
           <div className="absolute inset-y-0 left-0 right-0 md:-left-[28%]">
             <div
@@ -661,7 +660,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           <div className="text-center space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#C5A572]/15 text-[#D8C49D] text-xs font-semibold rounded-full border border-[#C5A572]/30">
               <Lock className="w-3.5 h-3.5 text-[#C5A572]" />
-              <span>Akses Terkunci · ID &amp; PIN Diperlukan</span>
+              <span>Akses Terkunci · ID & PIN Diperlukan</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-[#F2F1ED] tracking-tight">
               Masuk Portal Wisudawan
@@ -819,7 +818,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         </div>
       </div>
 
-      {/* NON-INTERACTIVE 7-STAGE LOCKED PROGRESS TRACKER (All stage transitions controlled by Admin) */}
+      {/* NON-INTERACTIVE 7-STAGE LOCKED PROGRESS TRACKER */}
       <div className="bg-[#0D1017]/85 backdrop-blur-md border-b border-[#252A36] px-4 py-3 overflow-x-auto">
         <div className="max-w-5xl mx-auto flex items-center gap-2 text-xs">
           {PORTAL_STEPS.map(s => {
@@ -855,10 +854,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 space-y-8">
-        {/* =========================================================================
-            STAGE 1: "01 Booking Confirmed" (status === 'confirmed')
-            Hanya menampilkan tanggal kapan sesi foto akan dimulai
-           ========================================================================= */}
+        {/* STAGE 1: "01 Booking Confirmed" */}
         {currentStep === 1 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-[#171A20] border border-[#292D35] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -899,10 +895,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        {/* =========================================================================
-            STAGE 2: "02 Photo Session" (status === 'photo_session')
-            Mohon pelunasan dan mohon bersabar nanti akan dihubungi oleh tim FG kami
-           ========================================================================= */}
+        {/* STAGE 2: "02 Photo Session" */}
         {currentStep === 2 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-[#171A20] border border-[#292D35] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -916,7 +909,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <span>02 Photo Session</span>
                 </span>
                 <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F2F1ED] tracking-tight font-['Plus_Jakarta_Sans']">
-                  Mohon Pelunasan &amp; Persiapan Sesi Foto
+                  Mohon Pelunasan & Persiapan Sesi Foto
                 </h1>
                 <p className="text-sm font-semibold text-[#D8C49D]">
                   Mohon untuk segera melakukan pelunasan sisa pembayaran paket Anda.
@@ -982,10 +975,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        {/* =========================================================================
-            STAGE 3: "03 Photo Gallery" (status === 'file_uploaded')
-            Klien langsung bisa akses Let's Choose, Download All, dan Buka Link Google Drive tanpa tunggu Admin
-           ========================================================================= */}
+        {/* STAGE 3: "03 Photo Gallery" */}
         {currentStep === 3 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="p-6 bg-[#171A20] border border-[#C5A572]/40 rounded-3xl space-y-4 shadow-xl">
@@ -1013,7 +1003,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     }}
                     className="py-3 px-5 text-xs font-extrabold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] via-[#D8C49D] to-[#C5A572] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Let&apos;s Choose</span>
+                    <span>Let's Choose</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
 
@@ -1066,9 +1056,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        {/* =========================================================================
-            STAGE 4: "04 Photo Selection" (status === 'selection_pending' | 'selection_submitted')
-           ========================================================================= */}
+        {/* STAGE 4: "04 Photo Selection" */}
         {currentStep === 4 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             {!isPickingPhotos ? (
@@ -1078,7 +1066,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     <div className="space-y-1.5 text-center lg:text-left">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#C5A572]/15 text-[#D8C49D] text-xs font-bold rounded-full border border-[#C5A572]/30">
                         <Sparkles className="w-3.5 h-3.5 text-[#C5A572]" />
-                        <span>04 Photo Gallery &amp; Selection Terbuka</span>
+                        <span>04 Photo Gallery & Selection Terbuka</span>
                       </span>
                       <h2 className="text-xl font-bold text-[#F2F1ED]">
                         Hasil Foto Anda Siap Dipilih!
@@ -1095,12 +1083,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         onClick={() => setIsPickingPhotos(true)}
                         className="py-3 px-5 text-xs font-extrabold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] via-[#D8C49D] to-[#C5A572] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <span>Let&apos;s Choose</span>
+                        <span>Let's Choose</span>
                         <ChevronRight className="w-4 h-4" />
                       </button>
 
                       <a
-                        href={client.drive_folder_url || 'https://drive.google.com'}
+                        href={client.drive_jpg_folder_url || client.drive_folder_url || 'https://drive.google.com'}
                         target="_blank"
                         rel="noreferrer"
                         className="py-3 px-4 text-xs font-bold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-950 border border-emerald-700/60 rounded-2xl transition-colors flex items-center justify-center gap-2"
@@ -1251,10 +1239,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        {/* =========================================================================
-            STAGE 5: "05 Editing Process" (status === 'editing')
-            Maks pengerjaan edit H+10 mohon bersabar (dinamis H-9, H-8, dst)
-           ========================================================================= */}
+        {/* STAGE 5: "05 Editing Process" */}
         {currentStep === 5 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-[#171A20] border border-[#292D35] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -1324,9 +1309,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        {/* =========================================================================
-            STAGE 6: "06 Final Delivery" (status === 'final_access')
-           ========================================================================= */}
+        {/* STAGE 6: "06 Final Delivery" */}
         {currentStep === 6 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-[#171A20] border border-[#C5A572]/50 rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -1348,7 +1331,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <div className="p-3.5 bg-amber-950/50 border border-amber-800/60 rounded-xl text-xs font-semibold text-amber-300 max-w-lg mx-auto flex items-center justify-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
-                    Mohon segera download &amp; amankan file pribadi Anda — akses akan otomatis ditutup dalam{' '}
+                    Mohon segera download & amankan file pribadi Anda — akses akan otomatis ditutup dalam{' '}
                     <strong className="font-mono">{finalAccessDaysRemaining} hari</strong> (batas 7 hari) dan otomatis lanjut ke tahap Review.
                   </span>
                 </div>
@@ -1362,7 +1345,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   className="py-3.5 px-5 bg-gradient-to-r from-[#C5A572] to-[#D8C49D] text-[#0B0C0F] font-bold text-xs rounded-xl shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Download All (JPG &amp; Edited Files)</span>
+                  <span>Download All (JPG & Edited Files)</span>
                 </a>
 
                 <button
@@ -1442,10 +1425,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        {/* =========================================================================
-            STAGE 7: "07 Finished" (status === 'completed')
-            Ucapan terima kasih + penilaian opsional (tidak wajib) yang masuk ke vendor & FG
-           ========================================================================= */}
+        {/* STAGE 7: "07 Finished" */}
         {currentStep === 7 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="bg-[#171A20] border border-[#292D35] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
@@ -1470,7 +1450,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#292D35]/70">
                   <div>
                     <span className="text-xs font-bold text-[#F2F1ED] block">
-                      Penilaian Layanan &amp; Fotografer
+                      Penilaian Layanan & Fotografer
                     </span>
                     <span className="text-[11px] text-[#9296A0]">
                       Bersifat opsional — isi hanya jika berkenan
@@ -1544,13 +1524,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         {rating === 1 && '★☆☆☆☆ Perlu Evaluasi'}
                       </span>
                       <p className="text-[10px] text-[#666B76] leading-relaxed">
-                        Rating yang Anda berikan akan masuk ke rekapan penilaian Bestari Graduation &amp; evaluasi performa fotografer.
+                        Rating yang Anda berikan akan masuk ke rekapan penilaian Bestari Graduation & evaluasi performa fotografer.
                       </p>
                     </div>
 
                     <div className="space-y-1.5">
                       <label className="text-[#9296A0] font-semibold text-xs uppercase tracking-wider block">
-                        Komentar, Kritik &amp; Saran (Opsional):
+                        Komentar, Kritik & Saran (Opsional):
                       </label>
                       <textarea
                         rows={3}
@@ -1578,7 +1558,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           className="w-full py-3 px-4 text-xs font-bold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] to-[#D8C49D] hover:opacity-95 rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          <span>Kirim Penilaian &amp; Kritik Saran</span>
+                          <span>Kirim Penilaian & Kritik Saran</span>
                         </button>
 
                         <button
@@ -1601,7 +1581,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         <ClientHelpCenter clientName={client.client_name} orderId={client.order_id} />
       </div>
 
-      {/* Lightbox Modal */}
+      {/* Status Toast */}
       {sendStatus && (
         <div
           role="status"
@@ -1622,6 +1602,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         </div>
       )}
 
+      {/* Lightbox Modal */}
       {lightboxImage && (
         <div
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
