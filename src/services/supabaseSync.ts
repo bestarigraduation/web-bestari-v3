@@ -302,11 +302,19 @@ async function upsertAndPruneTable<T extends Record<string, unknown>>(
 ): Promise<void> {
   if (!supabase) return;
   const activeIds = new Set<string>();
-  const toUpsert: T[] = [];
+  const dedupedByPk = new Map<string, T>();
 
   for (const item of items) {
-    const id = String(item[pkColumn]);
+    const rawPk = item[pkColumn];
+    if (rawPk === undefined || rawPk === null || String(rawPk).trim() === '') continue;
+    const id = String(rawPk);
     activeIds.add(id);
+    // Deduplikasi agar satu batch upsert tidak pernah memuat pkColumn ganda (mencegah error PG 21000)
+    dedupedByPk.set(id, item);
+  }
+
+  const toUpsert: T[] = [];
+  for (const [id, item] of dedupedByPk.entries()) {
     const sig = JSON.stringify(item);
     if (knownMap.get(id) !== sig) {
       knownMap.set(id, sig);
@@ -355,7 +363,7 @@ export async function syncSnapshotToSupabase(
 
   try {
     const cleanClients: ClientBooking[] = [];
-    const portalCardsList: PortalCardDoc[] = [];
+    const portalCardsByHash = new Map<string, PortalCardDoc>();
     const fgSessionsList: FgSessionCardDoc[] = [];
 
     for (const c of snapshot.clients) {
@@ -377,16 +385,14 @@ export async function syncSnapshotToSupabase(
       const pin = (c.portal_pin_display || '').trim();
       if (pin && c.status !== 'cancelled') {
         const cardData = buildPortalCardPayload(c, snapshot.transactions);
-        const keys = Array.from(
-          new Set([
-            `${(c.client_id_display || '').trim().toLowerCase()}:${pin}`,
-            `${(c.order_id || '').trim().toLowerCase()}:${pin}`
-          ])
-        ).filter(k => !k.startsWith(':'));
+        const rawCandidates = [
+          `${(c.client_id_display || '').trim().toLowerCase()}:${pin}`,
+          `${(c.order_id || '').trim().toLowerCase()}:${pin}`
+        ].filter(k => !k.startsWith(':') && !k.endsWith(':'));
 
-        for (const rawKey of keys) {
+        for (const rawKey of Array.from(new Set(rawCandidates))) {
           const cardHash = await sha256Hex(rawKey);
-          portalCardsList.push({ ...cardData, card_hash: cardHash });
+          portalCardsByHash.set(cardHash, { ...cardData, card_hash: cardHash });
         }
       }
 
@@ -394,6 +400,8 @@ export async function syncSnapshotToSupabase(
         fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash));
       }
     }
+
+    const portalCardsList = Array.from(portalCardsByHash.values());
 
     await Promise.all([
       upsertAndPruneTable('clients', 'id', cleanClients as unknown as Record<string, unknown>[], known.clients),
