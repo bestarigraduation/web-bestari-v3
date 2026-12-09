@@ -309,7 +309,6 @@ async function upsertAndPruneTable<T extends Record<string, unknown>>(
     if (rawPk === undefined || rawPk === null || String(rawPk).trim() === '') continue;
     const id = String(rawPk);
     activeIds.add(id);
-    // Deduplikasi agar satu batch upsert tidak pernah memuat pkColumn ganda (mencegah error PG 21000)
     dedupedByPk.set(id, item);
   }
 
@@ -392,7 +391,12 @@ export async function syncSnapshotToSupabase(
 
         for (const rawKey of Array.from(new Set(rawCandidates))) {
           const cardHash = await sha256Hex(rawKey);
-          portalCardsByHash.set(cardHash, { ...cardData, card_hash: cardHash });
+          if (cardHash && !portalCardsByHash.has(cardHash)) {
+            portalCardsByHash.set(cardHash, { ...cardData, card_hash: cardHash });
+          } else if (cardHash) {
+            // Perbarui dengan data terbaru jika card_hash sama muncul lagi
+            portalCardsByHash.set(cardHash, { ...cardData, card_hash: cardHash });
+          }
         }
       }
 
