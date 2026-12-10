@@ -180,6 +180,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   };
 
   const [clients, setClients] = useState<ClientBooking[]>(() => {
+    if (supabase) {
+      try {
+        // Bersihkan sisa data lokal/contoh lama agar tidak muncul lagi
+        [STORAGE_KEYS.CLIENTS, STORAGE_KEYS.REQUESTS, STORAGE_KEYS.TRANSACTIONS, STORAGE_KEYS.LOGS, STORAGE_KEYS.NOTIFICATIONS].forEach(k => localStorage.removeItem(k));
+      } catch { /* abaikan */ }
+      return [];
+    } // Supabase = satu-satunya sumber data (tanpa data contoh/lokal)
     const loaded = safeStorageParse<ClientBooking[]>(STORAGE_KEYS.CLIENTS, INITIAL_CLIENTS);
     let baseList = Array.isArray(loaded) ? loaded : INITIAL_CLIENTS;
 
@@ -214,11 +221,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   });
 
   const [requests, setRequests] = useState<BookingRequest[]>(() => {
+    if (supabase) return [];
     const loaded = safeStorageParse<BookingRequest[]>(STORAGE_KEYS.REQUESTS, INITIAL_REQUESTS);
     return Array.isArray(loaded) ? loaded : INITIAL_REQUESTS;
   });
 
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
+    if (supabase) return [];
     const loaded = safeStorageParse<Transaction[]>(STORAGE_KEYS.TRANSACTIONS, INITIAL_TRANSACTIONS);
     return Array.isArray(loaded) ? loaded : INITIAL_TRANSACTIONS;
   });
@@ -234,6 +243,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   });
 
   const [logs, setLogs] = useState<ActivityLogItem[]>(() => {
+    if (supabase) return [];
     const loaded = safeStorageParse<ActivityLogItem[]>(STORAGE_KEYS.LOGS, INITIAL_ACTIVITY_LOGS);
     if (!Array.isArray(loaded)) return INITIAL_ACTIVITY_LOGS;
     return loaded.map(item => ({
@@ -243,6 +253,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   });
 
   const [notifications, setNotifications] = useState<SystemNotification[]>(() => {
+    if (supabase) return [];
     const loaded = safeStorageParse<SystemNotification[]>(
       STORAGE_KEYS.NOTIFICATIONS,
       INITIAL_NOTIFICATIONS
@@ -313,14 +324,17 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   }, [selectedYear]);
 
   useEffect(() => {
+    if (supabase) return;
     localStorage.setItem(STORAGE_KEYS.CLIENTS, JSON.stringify(clients));
   }, [clients]);
 
   useEffect(() => {
+    if (supabase) return;
     localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(requests));
   }, [requests]);
 
   useEffect(() => {
+    if (supabase) return;
     localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
   }, [transactions]);
 
@@ -333,10 +347,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   }, [addons]);
 
   useEffect(() => {
+    if (supabase) return;
     localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(logs));
   }, [logs]);
 
   useEffect(() => {
+    if (supabase) return;
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(notifications));
   }, [notifications]);
 
@@ -397,6 +413,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       messageTemplates: MessageTemplates;
       driveConfig: DriveConfigSettings;
     }) => {
+      if (supabase) return false; // mode Supabase: /api/state (file sementara) tidak dipakai
       try {
         const res = await fetch('/api/state', {
           method: 'PUT',
@@ -480,8 +497,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       };
 
       try {
-        const res = await fetch('/api/state', { credentials: 'include' });
-        if (res.ok && !cancelled) {
+        const res = supabase
+          ? null
+          : await fetch('/api/state', { credentials: 'include' });
+        if (res && res.ok && !cancelled) {
           const data = (await res.json()) as { initialized?: boolean; state?: any };
           if (data.initialized && data.state) {
             baseSnapshot = {
@@ -907,7 +926,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const targetYear =
       Number.isInteger(photoYear) && photoYear >= 2000 && photoYear <= 2100 ? photoYear : selectedYear;
     const yearClients = clients.filter(c => c.booking_year === targetYear);
-    const nextSeq = yearClients.length + 1;
+    // Nomor urut = nomor tertinggi + 1 (bukan jumlah klien), agar tidak bentrok bila ada klien yang dihapus
+    const maxSeq = yearClients.reduce((m, c) => {
+      const fromId = parseInt(c.client_id_display || '', 10);
+      return Math.max(m, Number.isFinite(fromId) ? fromId : 0, c.booking_sequence || 0);
+    }, 0);
+    const nextSeq = maxSeq + 1;
     if (targetYear !== selectedYear) setSelectedYear(targetYear);
     const bookingDateStr = new Date().toISOString().split('T')[0];
     const newOrderId = generateBookingId(nextSeq, bookingDateStr);

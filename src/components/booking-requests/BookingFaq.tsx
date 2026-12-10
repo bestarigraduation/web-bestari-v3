@@ -58,7 +58,8 @@ const BOOKING_FAQ: BookingFaqItem[] = [
 
 export const BookingFaq: React.FC = () => {
   const adminWa = useAdminWhatsapp();
-  const [open, setOpen] = useState<string>('bf-multi');
+  const [open, setOpen] = useState<string>('');
+  const [expanded, setExpanded] = useState(false);
   const wa = buildWhatsAppLink(
     adminWa,
     'Halo Admin Bestari Graduation, saya ingin bertanya sebelum mengisi formulir booking.'
@@ -69,6 +70,25 @@ export const BookingFaq: React.FC = () => {
       id="booking-faq"
       className="mt-8 p-5 sm:p-6 bg-[#12151D] border border-[#252A36] rounded-2xl space-y-4"
     >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(v => !v)}
+        className="w-full flex items-center justify-between gap-3 text-left"
+      >
+        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#F2F1ED]">
+          <HelpCircle className="w-4 h-4 text-[#C5A572]" />
+          Pertanyaan yang sering diajukan
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-[#C5A572] shrink-0 transition-transform duration-300 ${
+            expanded ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {expanded && (
+      <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#252A36]">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#C5A572]/15 border border-[#C5A572]/30 text-[11px] font-semibold text-[#D8C49D]">
@@ -131,6 +151,8 @@ export const BookingFaq: React.FC = () => {
           );
         })}
       </div>
+      </>
+      )}
     </section>
   );
 };

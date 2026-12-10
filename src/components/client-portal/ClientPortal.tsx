@@ -1,3 +1,4 @@
+import { supabase } from '../../lib/supabase';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Sparkles,
@@ -150,6 +151,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   );
 
   const client = useMemo(() => {
+    if (supabase && serverClient) return serverClient;
     const localMatch = clients.find(c => c.id === selectedClientId) || null;
     if (localMatch && serverClient && serverClient.id === localMatch.id) {
       return new Date(serverClient.updated_at).getTime() >= new Date(localMatch.updated_at).getTime()
@@ -161,7 +163,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // Sub-view inside Stage 4 (`selection_pending`) after clicking "Let's Choose"
   const [isPickingPhotos, setIsPickingPhotos] = useState(false);
-  const [showLoginHelpCenter, setShowLoginHelpCenter] = useState(true);
+  const [showLoginHelpCenter, setShowLoginHelpCenter] = useState(false);
 
   // Photo selection state synced with logged-in client
   const editQuota = client?.edit_quota || 15;
@@ -348,7 +350,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setIsLoggingIn(true);
     try {
       const [apiRes, cloudRes] = await Promise.all([
-        fetch('/api/portal/login', {
+        supabase ? Promise.resolve(null) : fetch('/api/portal/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
@@ -467,7 +469,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         return;
       }
 
-      const found = clients.find(c => {
+      const found = supabase ? undefined : clients.find(c => {
         const matchesId =
           c.client_id_display.toLowerCase() === query ||
           c.order_id.toLowerCase() === query;

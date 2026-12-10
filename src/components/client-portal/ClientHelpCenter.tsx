@@ -106,7 +106,8 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
 }) => {
   const [activeCategory, setActiveCategory] = useState<'all' | FaqItem['category']>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [openFaqId, setOpenFaqId] = useState<string>('faq-pilih-foto');
+  const [openFaqId, setOpenFaqId] = useState<string>('');
+  const [expanded, setExpanded] = useState(false);
 
   const filteredFaqs = CLIENT_FAQ_ITEMS.filter(item => {
     const matchesCat = activeCategory === 'all' || item.category === activeCategory;
@@ -136,6 +137,27 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
         compact ? 'p-5 sm:p-6' : 'p-6 sm:p-8'
       }`}
     >
+      {!compact && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(v => !v)}
+          className="w-full flex items-center justify-between gap-3 text-left"
+        >
+          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#F2F1ED]">
+            <HelpCircle className="w-4 h-4 text-[#C5A572]" />
+            Pusat Bantuan &amp; FAQ
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 text-[#C5A572] shrink-0 transition-transform duration-300 ${
+              expanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+      )}
+
+      {(compact || expanded) && (
+      <>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#252A36]">
         <div className="space-y-1">
@@ -291,6 +313,8 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
           })
         )}
       </div>
+      </>
+      )}
     </section>
   );
 };

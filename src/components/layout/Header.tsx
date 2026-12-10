@@ -127,9 +127,9 @@ export const Header: React.FC<HeaderProps> = ({
             aria-live="polite"
             title={
               syncStatus === 'error'
-                ? syncError || 'Gagal menyimpan ke Firebase'
+                ? syncError || 'Gagal menyimpan ke Supabase'
                 : syncStatus === 'local_only'
-                ? 'Login dengan Google agar perubahan tersimpan ke Firebase'
+                ? 'Login dengan Google agar perubahan tersimpan ke Supabase'
                 : lastSyncedAt
                 ? `Terakhir tersimpan ${new Date(lastSyncedAt).toLocaleTimeString('id-ID')}`
                 : undefined
@@ -152,7 +152,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             />
             <span className="hidden sm:inline">
-              {syncStatus === 'saved' && 'Tersimpan ke Firebase'}
+              {syncStatus === 'saved' && 'Tersimpan ke Supabase'}
               {syncStatus === 'saving' && 'Menyimpan...'}
               {syncStatus === 'error' && 'Gagal menyimpan, mencoba lagi'}
               {syncStatus === 'local_only' && 'Belum tersimpan: login Google'}

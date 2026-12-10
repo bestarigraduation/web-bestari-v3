@@ -3,8 +3,6 @@ import {
   Camera,
   Lock,
   User,
-  Eye,
-  EyeOff,
   ArrowRight,
   AlertCircle,
   Sparkles,
@@ -30,11 +28,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
   onOpenPublicBooking,
   onOpenFgPortal
 }) => {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   // Form login admin disembunyikan di balik tombol kecil; halaman depan fokus ke klien.
   const [showAdmin, setShowAdmin] = useState(false);
@@ -66,39 +60,6 @@ const handleGoogleAdminLogin = async () => {
     setIsGoogleSubmitting(false);
   }
 };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    const cleanUser = username.trim();
-    if (!cleanUser || !password) {
-      setError('Masukkan username dan password admin terlebih dahulu.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ username: cleanUser, password })
-      });
-
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!res.ok || !data?.ok) {
-        setError(data?.error || 'Username atau password tidak sesuai. Akses database ditolak.');
-        return;
-      }
-
-      onLoginSuccess();
-    } catch {
-      setError('Gagal terhubung ke server autentikasi. Coba beberapa saat lagi.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#07080B] text-[#F2F1ED] font-['DM_Sans'] antialiased">
@@ -239,7 +200,7 @@ const handleGoogleAdminLogin = async () => {
               <h2>Verifikasi Akses Admin</h2>
             </div>
             <p className="text-xs text-[#9CA1AD] leading-relaxed">
-              Masuk dengan akun Google Admin untuk sinkronisasi database cloud real-time lintas perangkat, atau gunakan kredensial operator.
+              Masuk dengan akun Google Admin untuk mengakses database cloud real-time lintas perangkat.
             </p>
           </div>
 
@@ -257,7 +218,7 @@ const handleGoogleAdminLogin = async () => {
           <button
             type="button"
             onClick={handleGoogleAdminLogin}
-            disabled={isGoogleSubmitting || isSubmitting}
+            disabled={isGoogleSubmitting}
             className="w-full py-2.5 px-4 bg-[#C5A572] hover:bg-[#D8C49D] text-[#0B0C0F] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-60 transition-colors"
           >
             <Cloud className="w-4 h-4" />
@@ -266,78 +227,6 @@ const handleGoogleAdminLogin = async () => {
             </span>
           </button>
 
-          <div className="relative flex items-center py-0.5">
-            <div className="flex-grow border-t border-[#252A36]" />
-            <span className="shrink mx-3 text-[11px] text-[#707685]">atau akun operator</span>
-            <div className="flex-grow border-t border-[#252A36]" />
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="admin-username"
-                className="block text-xs font-semibold text-[#D8C49D]"
-              >
-                Username
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-[#707685] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-username"
-                  type="text"
-                  autoComplete="username"
-                  value={username}
-                  onChange={e => {
-                    setUsername(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="Masukkan username admin"
-                  className="w-full pl-10 pr-4 py-2.5 bg-[#0B0D12] border border-[#252A36] rounded-xl text-sm text-[#F2F1ED] placeholder-[#707685] focus:outline-none focus:border-[#C5A572] transition-colors"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="admin-password"
-                className="block text-xs font-semibold text-[#D8C49D]"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#707685] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={e => {
-                    setPassword(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="Masukkan password"
-                  className="w-full pl-10 pr-11 py-2.5 bg-[#0B0D12] border border-[#252A36] rounded-xl text-sm text-[#F2F1ED] placeholder-[#707685] focus:outline-none focus:border-[#C5A572] transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(prev => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#9CA1AD] hover:text-[#F2F1ED] rounded-lg"
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting || isGoogleSubmitting}
-              className="w-full py-2.5 px-4 bg-[#181C26] hover:bg-[#1E2330] text-[#F2F1ED] border border-[#252A36] text-sm font-bold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors"
-            >
-              <span>{isSubmitting ? 'Memverifikasi...' : 'Masuk ke Database'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
 
           </div>
         </div>
