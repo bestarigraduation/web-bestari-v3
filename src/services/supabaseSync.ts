@@ -1,5 +1,6 @@
 import type { User, RealtimeChannel } from '@supabase/supabase-js';
 import { ADMIN_EMAIL, sha256Hex, supabase } from '../lib/supabase';
+import { getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
 import type {
   ActivityLogItem,
   AddOnItem,
@@ -11,6 +12,11 @@ import type {
   SystemNotification,
   Transaction
 } from '../types';
+
+export interface MirroredGalleryFile {
+  id: string;
+  name: string;
+}
 
 export interface BestariSnapshotPayload {
   clients: ClientBooking[];
@@ -78,6 +84,7 @@ export interface PortalCardDoc {
   drive_folder_url?: string;
   drive_jpg_folder_url?: string;
   drive_edited_folder_url?: string;
+  gallery_files?: MirroredGalleryFile[];
   feedback_rating?: number;
   feedback_comment?: string;
   feedback_skipped?: boolean;
@@ -115,6 +122,44 @@ export interface FgSessionCardDoc {
   drive_edited_folder_url?: string;
   selected_photo_ids: string[];
   editing_deadline?: string;
+}
+
+// Cache in-memory agar pemindaian folder Drive tidak berulang terlalu sering
+const GALLERY_CACHE_TTL_MS = 2 * 60 * 1000;
+const galleryMirrorCache = new Map<string, { fetchedAt: number; files: MirroredGalleryFile[] }>();
+const knownGalleryByClientId = new Map<string, MirroredGalleryFile[]>();
+
+async function resolveGalleryFilesForPortal(c: ClientBooking): Promise<MirroredGalleryFile[]> {
+  const existing = knownGalleryByClientId.get(c.id) || [];
+  const inGalleryStage = c.status === 'file_uploaded' || c.status === 'selection_pending';
+  const targetFolder = (c.drive_jpg_folder_url || c.drive_folder_url || '').trim();
+
+  if (!inGalleryStage || !targetFolder || !getDriveAccessToken()) {
+    return existing;
+  }
+
+  const cached = galleryMirrorCache.get(targetFolder);
+  if (cached && cached.files.length > 0 && Date.now() - cached.fetchedAt < GALLERY_CACHE_TTL_MS) {
+    knownGalleryByClientId.set(c.id, cached.files);
+    return cached.files;
+  }
+
+  try {
+    const listing = await listDriveFolderImages(targetFolder);
+    if (listing.ok && listing.photos.length > 0) {
+      const mirrored = listing.photos.slice(0, 200).map(p => ({
+        id: p.id,
+        name: p.name
+      }));
+      galleryMirrorCache.set(targetFolder, { fetchedAt: Date.now(), files: mirrored });
+      knownGalleryByClientId.set(c.id, mirrored);
+      return mirrored;
+    }
+  } catch {
+    // Gunakan data gallery_files sebelumnya jika gagal membaca Drive
+  }
+
+  return existing;
 }
 
 export function isSupabaseAdminUser(user: User | null | undefined): boolean {
@@ -173,7 +218,8 @@ export async function getFgBoardHashFromServer(): Promise<string> {
 
 function buildPortalCardPayload(
   c: ClientBooking,
-  transactions: Transaction[]
+  transactions: Transaction[],
+  galleryFiles: MirroredGalleryFile[]
 ): PortalCardDoc {
   const clientTxs = transactions
     .filter(t => t.client_id === c.id || t.order_id === c.order_id)
@@ -215,6 +261,7 @@ function buildPortalCardPayload(
     drive_folder_url: c.drive_folder_url,
     drive_jpg_folder_url: c.drive_jpg_folder_url,
     drive_edited_folder_url: c.drive_edited_folder_url,
+    gallery_files: galleryFiles.slice(0, 200),
     feedback_rating: c.feedback_rating,
     feedback_comment: c.feedback_comment,
     feedback_skipped: c.feedback_skipped,
@@ -383,7 +430,8 @@ export async function syncSnapshotToSupabase(
 
       const pin = (c.portal_pin_display || '').trim();
       if (pin && c.status !== 'cancelled') {
-        const cardData = buildPortalCardPayload(c, snapshot.transactions);
+        const galleryFiles = await resolveGalleryFilesForPortal(c);
+        const cardData = buildPortalCardPayload(c, snapshot.transactions, galleryFiles);
         const rawCandidates = [
           `${(c.client_id_display || '').trim().toLowerCase()}:${pin}`,
           `${(c.order_id || '').trim().toLowerCase()}:${pin}`
@@ -391,10 +439,7 @@ export async function syncSnapshotToSupabase(
 
         for (const rawKey of Array.from(new Set(rawCandidates))) {
           const cardHash = await sha256Hex(rawKey);
-          if (cardHash && !portalCardsByHash.has(cardHash)) {
-            portalCardsByHash.set(cardHash, { ...cardData, card_hash: cardHash });
-          } else if (cardHash) {
-            // Perbarui dengan data terbaru jika card_hash sama muncul lagi
+          if (cardHash) {
             portalCardsByHash.set(cardHash, { ...cardData, card_hash: cardHash });
           }
         }
@@ -583,6 +628,9 @@ export async function loadInitialSupabaseState(
 
   (portalRes.data || []).forEach((pc: PortalCardDoc) => {
     if (pc.card_hash) known.portalCards.set(pc.card_hash, JSON.stringify(sanitizeForDb(pc)));
+    if (pc.client_id && Array.isArray(pc.gallery_files) && pc.gallery_files.length > 0) {
+      knownGalleryByClientId.set(pc.client_id, pc.gallery_files);
+    }
   });
 
   (fgSessionsRes.data || []).forEach((fs: FgSessionCardDoc) => {

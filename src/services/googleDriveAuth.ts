@@ -577,7 +577,12 @@ export const listDriveFolderImages = async (
   errorMessage?: string;
 }> => {
   const accessToken = getDriveAccessToken();
-  if (!accessToken) {
+  const publicApiKey = (
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_GOOGLE_API_KEY || ''
+  ).trim();
+
+  if (!accessToken && !publicApiKey) {
     return { ok: false, reason: 'no_token', photos: [] };
   }
 
@@ -590,11 +595,11 @@ export const listDriveFolderImages = async (
     const query = encodeURIComponent(
       `'${folderId}' in parents and mimeType contains 'image/' and trashed=false`
     );
+    const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=name&fields=files(id,name,mimeType,webViewLink,thumbnailLink)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+    const url = accessToken ? baseUrl : `${baseUrl}&key=${encodeURIComponent(publicApiKey)}`;
     const res = await fetch(
-      `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=name&fields=files(id,name,mimeType,webViewLink,thumbnailLink)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true`,
-      {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      }
+      url,
+      accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
     );
 
     if (!res.ok) {

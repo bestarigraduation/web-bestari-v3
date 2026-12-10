@@ -39,7 +39,12 @@ import {
   submitPortalActionReliably,
   flushPendingPortalActions,
   PortalSendStatus
-} from '../../services/firestoreSync';
+} from '../../services/supabaseSync';
+
+interface MirroredGalleryFile {
+  id: string;
+  name: string;
+}
 
 interface ClientPortalProps {
   clients: ClientBooking[];
@@ -87,6 +92,49 @@ function getStepNumberFromStatus(status: BookingStatus): number {
   }
 }
 
+function extractDriveFileId(urlOrId?: string): string | null {
+  if (!urlOrId) return null;
+  const trimmed = urlOrId.trim();
+  if (/^[a-zA-Z0-9_-]{15,}$/.test(trimmed)) return trimmed;
+  const matchD = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (matchD?.[1]) return matchD[1];
+  const matchId = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (matchId?.[1]) return matchId[1];
+  return null;
+}
+
+function buildPublicDriveThumbnailUrl(fileId: string): string {
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1000`;
+}
+
+function normalizeMirroredGallery(rawGallery: unknown): MirroredGalleryFile[] {
+  if (!Array.isArray(rawGallery)) return [];
+  const seen = new Set<string>();
+  const result: MirroredGalleryFile[] = [];
+
+  for (let i = 0; i < rawGallery.length; i++) {
+    const item = rawGallery[i];
+    if (typeof item === 'string') {
+      const fid = extractDriveFileId(item) || item.trim();
+      if (fid && !seen.has(fid)) {
+        seen.add(fid);
+        result.push({ id: fid, name: fid });
+      }
+    } else if (item && typeof item === 'object') {
+      const obj = item as { id?: string; name?: string; title?: string; fileId?: string };
+      const rawCandidate = obj.id || obj.fileId || '';
+      const fid = extractDriveFileId(rawCandidate) || rawCandidate.trim();
+      const label = (obj.name || obj.title || fid || `IMG_${i + 1}`).trim();
+      if (fid && !seen.has(fid)) {
+        seen.add(fid);
+        result.push({ id: fid, name: label });
+      }
+    }
+  }
+
+  return result;
+}
+
 const LOGIN_GUARD_KEY = 'bestari_portal_login_guard';
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_LOCK_MINUTES = 10;
@@ -120,6 +168,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   onSkipFeedback
 }) => {
   const adminWaNumber = useAdminWhatsapp();
+
   // Auto-open directly if opened via Admin ("Buka Portal" with activeClientId), otherwise require ID & PIN
   useEffect(() => {
     if (activeClientId && clients.some(c => c.id === activeClientId)) {
@@ -141,6 +190,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const [serverClient, setServerClient] = useState<ClientBooking | null>(null);
   const [serverTransactions, setServerTransactions] = useState<Transaction[] | null>(null);
   const [serverAddons, setServerAddons] = useState<AddOnItem[] | null>(null);
+  const [serverGalleryFiles, setServerGalleryFiles] = useState<MirroredGalleryFile[]>([]);
   const [portalCardHash, setPortalCardHash] = useState<string | null>(null);
   const [inputOrderId, setInputOrderId] = useState(() => initialClientIdQuery || '');
   const [inputPin, setInputPin] = useState('');
@@ -170,7 +220,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
-  // Live Google Drive JPG subfolder photos (works for both Admin OAuth and Public API Key)
+  // Live Google Drive JPG subfolder photos + fallback mirrored gallery_files from portal_cards
   const [drivePhotos, setDrivePhotos] = useState<Array<{ id: string; title: string; src: string }>>([]);
   const [isLoadingDriveGallery, setIsLoadingDriveGallery] = useState(false);
   const [isUsingLiveDriveGallery, setIsUsingLiveDriveGallery] = useState(false);
@@ -189,7 +239,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setRating(client.feedback_rating || 0);
     setFeedbackComment(client.feedback_comment || '');
     setReviewSubmitted(Boolean(client.feedback_rating || client.feedback_comment));
-    setReviewSkipped(Boolean(client.feedback_skipped && !client.feedback_rating && !client.feedback_comment));
+    setReviewSkipped(
+      Boolean(client.feedback_skipped && !client.feedback_rating && !client.feedback_comment)
+    );
     if (client.status !== 'selection_pending' && client.status !== 'file_uploaded') {
       setIsPickingPhotos(false);
     }
@@ -201,10 +253,28 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     client?.feedback_skipped
   ]);
 
-  // Load real images from client's Google Drive JPG folder
+  // Load images from client's Google Drive JPG folder; fallback to mirrored gallery_files when OAuth token is absent (e.g. client phone)
   useEffect(() => {
     let active = true;
     const createdBlobUrls: string[] = [];
+
+    const applyMirroredFallback = () => {
+      if (serverGalleryFiles.length > 0) {
+        const mirrored = serverGalleryFiles.map((file, index) => {
+          const cleanCode = file.name.replace(/\.[^/.]+$/, '') || `IMG_${index + 1}`;
+          return {
+            id: cleanCode,
+            title: file.name,
+            src: buildPublicDriveThumbnailUrl(file.id)
+          };
+        });
+        setDrivePhotos(mirrored);
+        setIsUsingLiveDriveGallery(true);
+      } else {
+        setDrivePhotos([]);
+        setIsUsingLiveDriveGallery(false);
+      }
+    };
 
     const loadGallery = async () => {
       const targetFolder = client?.drive_jpg_folder_url || client?.drive_folder_url;
@@ -213,9 +283,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         client &&
         (client.status === 'file_uploaded' || client.status === 'selection_pending');
 
-      if (!inGalleryStage || !targetFolder) {
+      if (!inGalleryStage) {
         setDrivePhotos([]);
         setIsUsingLiveDriveGallery(false);
+        return;
+      }
+
+      if (!targetFolder) {
+        applyMirroredFallback();
         return;
       }
 
@@ -224,8 +299,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       if (!active) return;
 
       if (!listing.ok || listing.photos.length === 0) {
-        setDrivePhotos([]);
-        setIsUsingLiveDriveGallery(false);
+        applyMirroredFallback();
         setIsLoadingDriveGallery(false);
         return;
       }
@@ -236,10 +310,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           if (mediaUrl && mediaUrl.startsWith('blob:')) {
             createdBlobUrls.push(mediaUrl);
           }
+          const fallbackSrc =
+            item.thumbnailLink ||
+            (extractDriveFileId(item.id) ? buildPublicDriveThumbnailUrl(item.id) : '');
           return {
             id: item.code || item.name,
             title: item.name,
-            src: mediaUrl || item.thumbnailLink || ''
+            src: mediaUrl || fallbackSrc
           };
         })
       );
@@ -260,7 +337,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       active = false;
       createdBlobUrls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [isLoggedIn, client?.id, client?.status, client?.drive_jpg_folder_url, client?.drive_folder_url]);
+  }, [
+    isLoggedIn,
+    client?.id,
+    client?.status,
+    client?.drive_jpg_folder_url,
+    client?.drive_folder_url,
+    serverGalleryFiles
+  ]);
 
   // Galeri = mirror folder JPG Google Drive klien. Jika belum ada foto yang diunggah, galeri kosong.
   const samplePhotoGallery = drivePhotos;
@@ -350,12 +434,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setIsLoggingIn(true);
     try {
       const [apiRes, cloudRes] = await Promise.all([
-        supabase ? Promise.resolve(null) : fetch('/api/portal/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ clientIdQuery: query, pin })
-        }).catch(() => null),
+        supabase
+          ? Promise.resolve(null)
+          : fetch('/api/portal/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ clientIdQuery: query, pin })
+            }).catch(() => null),
         fetchPortalCardByCredentials(query, pin).catch(() => null)
       ]);
 
@@ -447,6 +533,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           !apiClient ||
           new Date(cloudClient.updated_at).getTime() >= new Date(apiClient.updated_at).getTime();
 
+        const rawGallery = (c as unknown as { gallery_files?: unknown }).gallery_files;
+        setServerGalleryFiles(normalizeMirroredGallery(rawGallery));
         setPortalCardHash(cloudRes.cardHash);
         const chosen = useCloud ? cloudClient : apiClient!;
         setServerClient(chosen);
@@ -459,6 +547,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       }
 
       if (apiClient) {
+        setServerGalleryFiles([]);
         setPortalCardHash(null);
         setServerClient(apiClient);
         setServerTransactions(apiTxs);
@@ -469,15 +558,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         return;
       }
 
-      const found = supabase ? undefined : clients.find(c => {
-        const matchesId =
-          c.client_id_display.toLowerCase() === query ||
-          c.order_id.toLowerCase() === query;
-        const matchesPin = c.portal_pin_display === pin;
-        return matchesId && matchesPin;
-      });
+      const found = supabase
+        ? undefined
+        : clients.find(c => {
+            const matchesId =
+              c.client_id_display.toLowerCase() === query ||
+              c.order_id.toLowerCase() === query;
+            const matchesPin = c.portal_pin_display === pin;
+            return matchesId && matchesPin;
+          });
 
       if (found) {
+        setServerGalleryFiles([]);
         setPortalCardHash(null);
         setServerClient(found);
         setSelectedClientId(found.id);
@@ -520,23 +612,80 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   }, [sendStatus]);
 
   const syncPortalActionToServer = async (
-    action: 'start_selection' | 'submit_selection' | 'complete_final' | 'submit_feedback' | 'skip_feedback',
+    action:
+      | 'start_selection'
+      | 'submit_selection'
+      | 'complete_final'
+      | 'submit_feedback'
+      | 'skip_feedback',
     payload: Record<string, unknown> = {}
   ) => {
     if (!client) return;
 
     if (portalCardHash) {
-      void submitPortalActionReliably({
-        cardHash: portalCardHash,
-        clientId: client.id,
-        action,
-        selectedIds: Array.isArray(payload.selectedIds)
-          ? (payload.selectedIds as string[])
-          : undefined,
-        rating: typeof payload.rating === 'number' ? payload.rating : undefined,
-        comment: typeof payload.comment === 'string' ? payload.comment : undefined
-      }, setSendStatus);
+      void submitPortalActionReliably(
+        {
+          cardHash: portalCardHash,
+          clientId: client.id,
+          action,
+          selectedIds: Array.isArray(payload.selectedIds)
+            ? (payload.selectedIds as string[])
+            : undefined,
+          rating: typeof payload.rating === 'number' ? payload.rating : undefined,
+          comment: typeof payload.comment === 'string' ? payload.comment : undefined
+        },
+        setSendStatus
+      );
     }
+
+    // Perbarui state portal langsung di layar HP klien (optimistic update)
+    setServerClient(prev => {
+      if (!prev) return prev;
+      const nowIso = new Date().toISOString();
+      if (action === 'start_selection') {
+        const deadline = new Date();
+        deadline.setDate(deadline.getDate() + 5);
+        return {
+          ...prev,
+          status: 'selection_pending',
+          file_uploaded: true,
+          selection_deadline: deadline.toISOString().split('T')[0],
+          updated_at: nowIso
+        };
+      }
+      if (action === 'submit_selection') {
+        const editingDeadline = new Date();
+        editingDeadline.setDate(editingDeadline.getDate() + 10);
+        const ids = Array.isArray(payload.selectedIds) ? (payload.selectedIds as string[]) : [];
+        return {
+          ...prev,
+          status: 'editing',
+          selection_submitted: true,
+          selected_photo_ids: ids,
+          selected_photos_count: ids.length,
+          selection_submitted_at: nowIso.split('T')[0],
+          editing_deadline: editingDeadline.toISOString().split('T')[0],
+          updated_at: nowIso
+        };
+      }
+      if (action === 'complete_final') {
+        return { ...prev, status: 'completed', updated_at: nowIso };
+      }
+      if (action === 'submit_feedback') {
+        return {
+          ...prev,
+          status: 'completed',
+          ...(typeof payload.rating === 'number' ? { feedback_rating: payload.rating } : {}),
+          feedback_comment: typeof payload.comment === 'string' ? payload.comment : '',
+          feedback_skipped: false,
+          updated_at: nowIso
+        };
+      }
+      if (action === 'skip_feedback') {
+        return { ...prev, status: 'completed', feedback_skipped: true, updated_at: nowIso };
+      }
+      return prev;
+    });
 
     try {
       const res = await fetch('/api/portal/action', {
@@ -563,6 +712,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setServerClient(null);
     setServerTransactions(null);
     setServerAddons(null);
+    setServerGalleryFiles([]);
     setInputOrderId('');
     setInputPin('');
     setLoginError('');
@@ -571,7 +721,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // Toggle photo selection up to package quota
   const handleToggleSelectPhoto = (photoId: string) => {
-    if (!client || (client.status !== 'selection_pending' && client.status !== 'file_uploaded')) return;
+    if (!client || (client.status !== 'selection_pending' && client.status !== 'file_uploaded')) {
+      return;
+    }
 
     if (selectedPhotos.includes(photoId)) {
       setSelectedPhotos(prev => prev.filter(id => id !== photoId));
@@ -585,7 +737,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // Submit selected photo list -> directly moves client into Stage 5 (05 Editing Process)
   const handleSubmitPhotoList = () => {
-    if (!client || (client.status !== 'selection_pending' && client.status !== 'file_uploaded')) return;
+    if (!client || (client.status !== 'selection_pending' && client.status !== 'file_uploaded')) {
+      return;
+    }
     if (selectedPhotos.length === 0) return;
 
     void syncPortalActionToServer('submit_selection', { selectedIds: selectedPhotos });
@@ -628,7 +782,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           <div className="absolute inset-y-0 left-0 right-0 md:-left-[28%]">
             <div
               className="banner-kenburns absolute inset-0 bg-cover"
-              style={{ backgroundImage: "url('/images/bestari/hero-photo.jpg')", backgroundPosition: '70% 30%' }}
+              style={{
+                backgroundImage: "url('/images/bestari/hero-photo.jpg')",
+                backgroundPosition: '70% 30%'
+              }}
             />
             <div className="hero-lightsweep absolute inset-0" />
           </div>
@@ -751,7 +908,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // 2. LOGGED-IN PORTAL — STRICTLY LOCKED TO CLIENT'S CURRENT ADMIN-APPROVED STAGE
   const currentStep = getStepNumberFromStatus(client.status);
-  const remainingBalance = Math.max(0, (client.total_price || client.package_price) - client.paid_amount);
+  const remainingBalance = Math.max(
+    0,
+    (client.total_price || client.package_price) - client.paid_amount
+  );
 
   return (
     <div className="min-h-screen bestari-canvas-bg text-[#F2F1ED] font-['DM_Sans'] pb-24 selection:bg-[#C5A572]/20">
@@ -991,7 +1151,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     Hasil Foto Sesi Wisuda Anda Telah Diunggah!
                   </h2>
                   <p className="text-xs text-[#9296A0] leading-relaxed max-w-xl">
-                    Mohon untuk segera memilih file editnya <strong>maksimal H+5</strong> setelah distribusi foto ini agar tim editor dapat langsung memproses foto Anda. Kuota edit Anda: <strong className="text-[#C5A572]">{editQuota} foto</strong>.
+                    Mohon untuk segera memilih file editnya <strong>maksimal H+5</strong> setelah distribusi foto ini agar tim editor dapat langsung memproses foto Anda. Kuota edit Anda:{' '}
+                    <strong className="text-[#C5A572]">{editQuota} foto</strong>.
                   </p>
                 </div>
 
@@ -1010,7 +1171,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   </button>
 
                   <a
-                    href={client.drive_jpg_folder_url || client.drive_folder_url || 'https://drive.google.com'}
+                    href={
+                      client.drive_jpg_folder_url ||
+                      client.drive_folder_url ||
+                      'https://drive.google.com'
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="py-3 px-4 text-xs font-bold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-950 border border-emerald-700/60 rounded-2xl transition-colors flex items-center justify-center gap-2"
@@ -1045,6 +1210,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <img
                     src={photo.src || undefined}
                     alt={photo.title}
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
@@ -1090,7 +1257,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       </button>
 
                       <a
-                        href={client.drive_jpg_folder_url || client.drive_folder_url || 'https://drive.google.com'}
+                        href={
+                          client.drive_jpg_folder_url ||
+                          client.drive_folder_url ||
+                          'https://drive.google.com'
+                        }
                         target="_blank"
                         rel="noreferrer"
                         className="py-3 px-4 text-xs font-bold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-950 border border-emerald-700/60 rounded-2xl transition-colors flex items-center justify-center gap-2"
@@ -1123,6 +1294,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       <img
                         src={photo.src || undefined}
                         alt={photo.title}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
@@ -1154,9 +1327,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   </p>
                   <div className="text-[11px] font-mono text-[#C5A572]">
                     {isLoadingDriveGallery
-                      ? 'Memuat daftar foto langsung dari Google Drive folder JPG...'
+                      ? 'Memuat daftar foto dari folder JPG...'
                       : isUsingLiveDriveGallery
-                      ? `Terhubung Google Drive · ${drivePhotos.length} file foto ditemukan di folder JPG`
+                      ? `Galeri aktif · ${drivePhotos.length} file foto tersedia di folder JPG`
                       : 'Belum ada foto di folder JPG Google Drive'}
                   </div>
                 </div>
@@ -1183,6 +1356,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         <img
                           src={photo.src || undefined}
                           alt={photo.title}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
                           className="w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
@@ -1302,8 +1477,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     <span>Lihat Semua Foto di Google Drive</span>
                   </a>
                   <p className="text-[11px] text-[#9296A0] leading-relaxed">
-                    Sambil menunggu hasil edit, Anda tetap bisa melihat dan mengunduh seluruh foto dari sesi Anda di
-                    folder ini. Jika link tidak terbuka, salin lalu tempel di browser.
+                    Sambil menunggu hasil edit, Anda tetap bisa melihat dan mengunduh seluruh foto dari sesi Anda di folder ini. Jika link tidak terbuka, salin lalu tempel di browser.
                   </p>
                 </div>
               )}
@@ -1619,6 +1793,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           <img
             src={lightboxImage}
             alt="Preview Fullscreen"
+            referrerPolicy="no-referrer"
             className="max-w-4xl max-h-[85vh] object-contain rounded-xl shadow-2xl"
           />
         </div>
