@@ -15,7 +15,6 @@ import {
   ArrowRight,
   ShieldCheck,
   Edit3,
-  Unlock,
   Save,
   Star,
   Trash2,
@@ -641,7 +640,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
         ) : (
           <>
             {/* ================================================================
-                1. WORKFLOW PRODUKSI BERURUTAN (Exact match to 7 user screenshots)
+                1. WORKFLOW PRODUKSI BERURUTAN
                ================================================================ */}
             <section className="bg-[#171A20] border border-[#292D35] rounded-2xl p-4 space-y-3">
               <div className="space-y-0.5">
@@ -676,7 +675,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     className="w-full py-2.5 px-4 rounded-xl bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] text-xs font-semibold text-[#F2F1ED] flex items-center justify-center gap-2 transition-colors"
                   >
                     <Phone className="w-3.5 h-3.5 text-[#C5A572]" />
-                    <span>Tagih Pelunasan &amp; Info Tim FG (WhatsApp)</span>
+                    <span>Tagih Pelunasan & Info Tim FG (WhatsApp)</span>
                   </a>
 
                   {client.payment_status !== 'LUNAS' && (
@@ -686,7 +685,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       className="w-full py-2.5 px-4 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-700/60 text-xs font-bold text-emerald-400 flex items-center justify-center gap-2 transition-colors"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Verifikasi Pelunasan (Tandai LUNAS &amp; Buat Invoice)</span>
+                      <span>Verifikasi Pelunasan (Tandai LUNAS & Buat Invoice)</span>
                     </button>
                   )}
 
@@ -714,17 +713,20 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       className="w-full py-2.5 px-4 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-700/60 text-xs font-bold text-emerald-400 flex items-center justify-center gap-2 transition-colors"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Verifikasi Pelunasan (Tandai LUNAS &amp; Buat Invoice)</span>
+                      <span>Verifikasi Pelunasan (Tandai LUNAS & Buat Invoice)</span>
                     </button>
                   )}
 
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      const deadline = new Date();
+                      deadline.setDate(deadline.getDate() + 5);
                       onUpdateClient(client.id, {
                         status: 'file_uploaded',
-                        file_uploaded: true
-                      })
-                    }
+                        file_uploaded: true,
+                        selection_deadline: deadline.toISOString().split('T')[0]
+                      });
+                    }}
                     className="w-full py-3 px-4 rounded-xl bg-[#D8BC8B] hover:bg-[#C5A572] text-[#0B0C0F] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <span>Sesi Foto Selesai → Masuk 03 Photo Gallery</span>
@@ -733,23 +735,37 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 </div>
               )}
 
-              {/* STAGE 03: Photo Gallery */}
+              {/* STAGE 03: Photo Gallery (Tanpa tombol Unlock Drive — langsung aktif untuk klien) */}
               {client.status === 'file_uploaded' && (
-                <div className="space-y-2.5 pt-1">
+                <div className="space-y-3 pt-1">
+                  <div className="p-3 bg-[#111318] border border-[#292D35] rounded-xl text-xs text-[#9296A0] leading-relaxed">
+                    Galeri sudah terbuka di <strong className="text-[#C5A572]">Portal Klien</strong>. Subfolder{' '}
+                    <strong className="text-[#F2F1ED]">JPG, Edited Photos, & Announcement</strong> otomatis diatur{' '}
+                    <strong className="text-[#F2F1ED]">View Only</strong>, sedangkan <strong className="text-emerald-400">RAW</strong> tetap{' '}
+                    <strong className="text-emerald-400">Editor</strong>. Menunggu klien klik <strong>Choose Photos to Edit</strong>.
+                  </div>
+
                   <button
                     onClick={() => {
                       const deadline = new Date();
-                      deadline.setDate(deadline.getDate() + 5);
+                      deadline.setDate(deadline.getDate() + 10);
                       onUpdateClient(client.id, {
-                        status: 'selection_pending',
-                        file_uploaded: true,
-                        selection_deadline: deadline.toISOString().split('T')[0]
+                        status: 'editing',
+                        selection_submitted: true,
+                        selected_photo_ids:
+                          selectedPhotoCodes.length > 0
+                            ? selectedPhotoCodes
+                            : ['BST-0101', 'BST-0102', 'BST-0103', 'BST-0104', 'BST-0105'],
+                        selected_photos_count:
+                          selectedPhotoCodes.length > 0 ? selectedPhotoCodes.length : 5,
+                        selection_submitted_at: new Date().toISOString().split('T')[0],
+                        editing_deadline: deadline.toISOString().split('T')[0]
                       });
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-[#D8BC8B] hover:bg-[#C5A572] text-[#0B0C0F] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                    className="w-full py-3 px-4 rounded-xl bg-[#111318] hover:bg-[#1D2027] border border-[#C5A572]/50 text-[#D8C49D] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Unlock className="w-4 h-4" />
-                    <span>Unlock Drive (Buka Galeri Klien)</span>
+                    <span>Finalisasi Pilihan Klien → Masuk 05 Editing</span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               )}
@@ -855,7 +871,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     className="w-full py-3 px-4 rounded-xl bg-[#D8BC8B] hover:bg-[#C5A572] text-[#0B0C0F] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>EDITING SELESAI &amp; BUKA FINAL ACCESS</span>
+                    <span>EDITING SELESAI & BUKA FINAL ACCESS</span>
                   </button>
                 </div>
               )}
@@ -896,7 +912,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           </span>
                         </div>
                         <span className="px-2 py-0.5 text-[10px] font-mono bg-[#C5A572]/15 text-[#D8C49D] border border-[#C5A572]/30 rounded">
-                          Vendor &amp; FG:{' '}
+                          Vendor & FG:{' '}
                           {client.photographer?.trim() && client.photographer !== 'Belum Ditugaskan'
                             ? client.photographer
                             : 'Belum Diisi'}
@@ -915,7 +931,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     </div>
                   ) : client.feedback_skipped ? (
                     <p className="text-xs text-[#9296A0]">
-                      Klien memilih melewati pengisian rating &amp; ulasan (Opsional).
+                      Klien memilih melewati pengisian rating & ulasan (Opsional).
                     </p>
                   ) : (
                     <p className="text-xs text-[#9296A0]">
@@ -974,7 +990,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-[#C5A572] uppercase tracking-wider flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
-                  <span>Profil Klien &amp; Kontak</span>
+                  <span>Profil Klien & Kontak</span>
                 </h3>
                 <button
                   type="button"
@@ -1032,7 +1048,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             <section className="bg-[#171A20] border border-[#292D35] rounded-xl p-4 space-y-3">
               <h3 className="text-xs font-bold text-[#C5A572] uppercase tracking-wider flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Detail Jadwal &amp; Paket</span>
+                <span>Detail Jadwal & Paket</span>
               </h3>
 
               <div className="grid grid-cols-2 gap-3 text-xs">
@@ -1158,7 +1174,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           <CloudUpload className="w-5 h-5 text-[#E3C58B]" />
                         </span>
                         <div className="font-bold text-sm text-[#F2F1ED] leading-snug">
-                          Konfirmasi Pelunasan &amp; Kirim Invoice
+                          Konfirmasi Pelunasan & Kirim Invoice
                         </div>
                       </div>
                       <p className="text-[#B4B8C2] leading-relaxed">
@@ -1340,7 +1356,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-[#C5A572] uppercase tracking-wider flex items-center gap-1.5">
                   <FolderOpen className="w-3.5 h-3.5" />
-                  <span>Akses Google Drive &amp; Client Portal</span>
+                  <span>Akses Google Drive & Client Portal</span>
                 </h3>
                 {!isPlaceholderDriveFolder(client.drive_folder_url) && (
                   <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-700/50 text-emerald-300 text-[10px] font-bold">
@@ -1371,8 +1387,8 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     </a>
                   </div>
 
-                  {/* 3 Subfolder Status / Direct Links */}
-                  <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#292D35]/70 text-[10px]">
+                  {/* 4 Subfolder Status / Direct Links */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-[#292D35]/70 text-[10px]">
                     {client.drive_jpg_folder_url ? (
                       <a
                         href={client.drive_jpg_folder_url}
@@ -1396,12 +1412,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         rel="noreferrer"
                         className="px-2 py-1 rounded bg-[#111318] hover:bg-[#252932] border border-[#292D35] text-[#F2F1ED] flex items-center justify-between gap-1 truncate"
                       >
-                        <span className="truncate font-semibold">Edited Files</span>
+                        <span className="truncate font-semibold">Edited Photos</span>
                         <ExternalLink className="w-2.5 h-2.5 text-[#C5A572] shrink-0" />
                       </a>
                     ) : (
                       <div className="px-2 py-1 rounded bg-[#111318]/70 border border-[#292D35]/60 text-[#9296A0] truncate">
-                        Edited Files
+                        Edited Photos
                       </div>
                     )}
 
@@ -1423,6 +1439,23 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     ) : (
                       <div className="px-2 py-1 rounded bg-[#111318]/70 border border-[#292D35]/60 text-[#9296A0] truncate">
                         Announcement
+                      </div>
+                    )}
+
+                    {client.drive_raw_folder_url ? (
+                      <a
+                        href={client.drive_raw_folder_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2 py-1 rounded bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-700/50 text-emerald-300 flex items-center justify-between gap-1 truncate"
+                        title="Subfolder RAW (Editor — untuk upload file RAW tim FG)"
+                      >
+                        <span className="truncate font-semibold">RAW</span>
+                        <ExternalLink className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                      </a>
+                    ) : (
+                      <div className="px-2 py-1 rounded bg-[#111318]/70 border border-[#292D35]/60 text-[#9296A0] truncate">
+                        RAW (FG)
                       </div>
                     )}
                   </div>

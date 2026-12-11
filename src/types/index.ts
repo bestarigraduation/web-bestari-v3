@@ -46,6 +46,7 @@ export interface ClientBooking {
   drive_jpg_folder_url?: string;
   drive_edited_folder_url?: string;
   drive_announcement_folder_url?: string;
+  drive_raw_folder_url?: string;
   drive_folder_path?: string;
   drive_announcement_mirrored_count?: number;
   editing_deadline?: string;
@@ -184,5 +185,4 @@ export interface DriveConfigSettings {
   main_drive_url: string;
   announcement_template_url: string;
 }
-
 

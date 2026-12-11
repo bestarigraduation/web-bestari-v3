@@ -211,7 +211,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     return localMatch || serverClient;
   }, [clients, selectedClientId, serverClient]);
 
-  // Sub-view inside Stage 4 (`selection_pending`) after clicking "Let's Choose"
+  // Sub-view inside Stage 4 (`selection_pending`) after clicking "Choose Photos to Edit"
   const [isPickingPhotos, setIsPickingPhotos] = useState(false);
   const [showLoginHelpCenter, setShowLoginHelpCenter] = useState(false);
 
@@ -1097,6 +1097,28 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               </div>
 
               <div className="p-6 bg-[#111318] border border-[#292D35] rounded-2xl max-w-md mx-auto space-y-4 text-xs text-left">
+                {/* Detail Klien: Nama, Kampus, Tanggal Sesi Foto */}
+                <div className="space-y-2 pb-3 border-b border-[#292D35]/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#9296A0]">Nama Klien:</span>
+                    <span className="text-[#F2F1ED] font-semibold text-right">
+                      {client.client_name}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#9296A0]">Kampus:</span>
+                    <span className="text-[#F2F1ED] font-semibold text-right">
+                      {client.campus}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#9296A0]">Tanggal Sesi Foto:</span>
+                    <span className="text-[#F2F1ED] font-semibold text-right font-mono">
+                      {formatDateIndo(client.photo_date)}
+                    </span>
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between pb-2 border-b border-[#292D35]/50">
                   <span className="text-[#9296A0]">Status Pembayaran:</span>
                   {client.payment_status === 'LUNAS' ? (
@@ -1165,6 +1187,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <h2 className="text-xl font-bold text-[#F2F1ED]">
                     Hasil Foto Sesi Wisuda Anda Telah Diunggah!
                   </h2>
+                  <p className="text-sm font-medium text-[#D8C49D] leading-relaxed max-w-xl">
+                    Silakan cek Google Drive untuk melihat seluruh foto dengan kualitas penuh.
+                  </p>
                   <p className="text-xs text-[#9296A0] leading-relaxed max-w-xl">
                     Mohon untuk segera memilih file editnya <strong>maksimal H+5</strong> setelah distribusi foto ini agar tim editor dapat langsung memproses foto Anda. Kuota edit Anda:{' '}
                     <strong className="text-[#C5A572]">{editQuota} foto</strong>.
@@ -1181,7 +1206,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     }}
                     className="py-3 px-5 text-xs font-extrabold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] via-[#D8C49D] to-[#C5A572] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Let's Choose</span>
+                    <span>Choose Photos to Edit</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
 
@@ -1213,30 +1238,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
               </div>
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {samplePhotoGallery.length === 0 && galleryEmptyState}
-              {samplePhotoGallery.slice(0, 8).map(photo => (
-                <div
-                  key={photo.id}
-                  onClick={() => setLightboxImage(photo.src)}
-                  className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#171A20] border border-[#292D35] hover:border-[#C5A572]/60 transition-all cursor-pointer shadow-md"
-                >
-                  <img
-                    src={photo.src || undefined}
-                    alt={photo.title}
-                    referrerPolicy="no-referrer"
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
-                  <div className="absolute bottom-3 left-3 right-3 text-xs">
-                    <span className="font-mono text-[10px] text-[#C5A572] block">{photo.id}</span>
-                    <span className="font-medium text-[#F2F1ED] truncate block">{photo.title}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         )}
 
@@ -1253,8 +1254,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         <span>04 Photo Gallery & Selection Terbuka</span>
                       </span>
                       <h2 className="text-xl font-bold text-[#F2F1ED]">
-                        Hasil Foto Anda Siap Dipilih!
+                        Hasil Foto Sesi Wisuda Anda Telah Diunggah!
                       </h2>
+                      <p className="text-sm font-medium text-[#D8C49D] leading-relaxed max-w-xl">
+                        Silakan cek Google Drive untuk melihat seluruh foto dengan kualitas penuh.
+                      </p>
                       <p className="text-xs text-[#9296A0] leading-relaxed max-w-xl">
                         Mohon untuk segera memilih file editnya <strong>maksimal H+5</strong> setelah distribusi foto ini. Kuota edit paket Anda adalah{' '}
                         <strong className="text-[#C5A572]">{editQuota} foto</strong>.
@@ -1267,7 +1271,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         onClick={() => setIsPickingPhotos(true)}
                         className="py-3 px-5 text-xs font-extrabold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] via-[#D8C49D] to-[#C5A572] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <span>Let's Choose</span>
+                        <span>Choose Photos to Edit</span>
                         <ChevronRight className="w-4 h-4" />
                       </button>
 
@@ -1296,30 +1300,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       </a>
                     </div>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  {samplePhotoGallery.length === 0 && galleryEmptyState}
-                  {samplePhotoGallery.slice(0, 8).map(photo => (
-                    <div
-                      key={photo.id}
-                      onClick={() => setLightboxImage(photo.src)}
-                      className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#171A20] border border-[#292D35] hover:border-[#C5A572]/60 transition-all cursor-pointer shadow-md"
-                    >
-                      <img
-                        src={photo.src || undefined}
-                        alt={photo.title}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
-                      <div className="absolute bottom-3 left-3 right-3 text-xs">
-                        <span className="font-mono text-[10px] text-[#C5A572] block">{photo.id}</span>
-                        <span className="font-medium text-[#F2F1ED] truncate block">{photo.title}</span>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
             ) : (

@@ -35,6 +35,7 @@ import {
   getDriveAccessToken,
   uploadInvoicePdfToDriveFolder,
   createStructuredClientDriveFolders,
+  lockClientGallerySubfoldersToViewer,
   buildClientDrivePathParts,
   DEFAULT_MAIN_DRIVE_URL,
   DEFAULT_ANNOUNCEMENT_TEMPLATE_URL
@@ -219,6 +220,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       portal_pin_display: c.portal_pin_display || generatePinFromDate(c.booking_date || '2027-01-12')
     }));
   });
+
+  const clientsRef = useRef<ClientBooking[]>(clients);
+  clientsRef.current = clients;
 
   const [requests, setRequests] = useState<BookingRequest[]>(() => {
     if (supabase) return [];
@@ -700,6 +704,19 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         if (pending.length === 0) return;
         pending.forEach(it => processingQueueIdsRef.current.add(it.id));
 
+        // Kunci izin subfolder ke Viewer (kecuali RAW) jika FG menandai JPG selesai diunggah (03 Photo Gallery)
+        const clientsToLock = clientsRef.current.filter(c =>
+          pending.some(
+            u =>
+              u.client_id === c.id &&
+              u.action === 'mark_jpg_uploaded' &&
+              (c.status === 'confirmed' || c.status === 'photo_session')
+          )
+        );
+        clientsToLock.forEach(c => {
+          void lockClientGallerySubfoldersToViewer(c);
+        });
+
         const nowIso = new Date().toISOString();
         setClients(prev =>
           prev.map(c => {
@@ -1044,6 +1061,26 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       prev.map(c => (c.id === clientId ? { ...c, ...updates, updated_at: nowIso } : c))
     );
 
+    // Saat masuk ke 03 Photo Gallery, otomatis ubah izin JPG, Edited Photos, & Announcement jadi Viewer (RAW tetap Editor)
+    if (updates.status === 'file_uploaded' && existingClient.status !== 'file_uploaded') {
+      void lockClientGallerySubfoldersToViewer({
+        ...existingClient,
+        ...updates
+      }).then(lockRes => {
+        if (lockRes.ok) {
+          addLog({
+            action: 'Izin Folder Drive Diperbarui',
+            event_type: 'data_update',
+            details:
+              'Subfolder JPG, Edited Photos, dan Announcement dikunci ke Everyone Viewer (View Only); subfolder RAW tetap Editor.',
+            order_id: existingClient.order_id,
+            client_id: existingClient.id,
+            client_name: existingClient.client_name
+          });
+        }
+      });
+    }
+
     const hasStatusChange =
       Boolean(updates.status) && updates.status !== existingClient.status;
 
@@ -1352,7 +1389,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return result;
   };
 
-  // Provision structured client folder: Main Drive / Year / Month / Date / Name Graduation // Campus -> [JPG, Edited Files, Announcement (mirrored)]
+  // Provision structured client folder: Main Drive / Year / Month / Date / Name Graduation // Campus -> [JPG, Edited Photos, Announcement (mirrored), RAW]
   const provisionClientDriveFolder = async (
     clientId: string,
     overrideClient?: ClientBooking
@@ -1380,6 +1417,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
                 drive_jpg_folder_url: res.jpgFolderUrl,
                 drive_edited_folder_url: res.editedFolderUrl,
                 drive_announcement_folder_url: res.announcementFolderUrl,
+                drive_raw_folder_url: res.rawFolderUrl,
                 drive_folder_path: res.fullPath,
                 drive_announcement_mirrored_count: res.mirroredCount,
                 updated_at: nowIso
@@ -1391,7 +1429,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       addLog({
         action: 'Folder Drive Klien Dibuat Otomatis',
         event_type: 'data_update',
-        details: `Struktur folder "${res.fullPath}" (JPG, Edited Files, Announcement + ${res.mirroredCount ?? 0} file announcement) otomatis dibuat saat Booking Confirmed.`,
+        details: `Struktur folder "${res.fullPath}" (JPG, Edited Photos, Announcement, RAW + ${res.mirroredCount ?? 0} file announcement) otomatis dibuat saat Booking Confirmed.`,
         order_id: targetClient.order_id,
         client_id: targetClient.id,
         client_name: targetClient.client_name,
@@ -1611,6 +1649,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         return { ...c, ...patch };
       })
     );
+
+    if (targetStatus === 'file_uploaded') {
+      targets.forEach(c => {
+        void lockClientGallerySubfoldersToViewer(c);
+      });
+    }
 
     const toLabel = getAuditStatusLabel(targetStatus);
     addLog({

@@ -342,6 +342,68 @@ async function mirrorFolderContents(
   return copiedCount;
 }
 
+async function setDriveAnyonePermission(
+  fileId: string,
+  role: 'reader' | 'writer',
+  accessToken: string
+): Promise<void> {
+  const listRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}/permissions?fields=permissions(id,type,role)&supportsAllDrives=true`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    }
+  );
+
+  let existingId: string | null = null;
+  if (listRes.ok) {
+    const data = (await listRes.json()) as {
+      permissions?: Array<{ id: string; type: string; role: string }>;
+    };
+    const match = (data.permissions || []).find(p => p.type === 'anyone');
+    if (match) {
+      if (match.role === role) return;
+      existingId = match.id;
+    }
+  }
+
+  if (existingId) {
+    const patchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${fileId}/permissions/${existingId}?supportsAllDrives=true`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ role })
+      }
+    );
+    if (patchRes.ok) return;
+  }
+
+  const postRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}/permissions?supportsAllDrives=true`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        type: 'anyone',
+        role
+      })
+    }
+  );
+
+  if (!postRes.ok) {
+    const err = await postRes.json().catch(() => null);
+    throw new Error(
+      err?.error?.message || `Gagal mengatur izin folder Drive (${role}, HTTP ${postRes.status}).`
+    );
+  }
+}
+
 export interface ProvisionClientDriveResult {
   ok: boolean;
   reason?: 'no_token' | 'invalid_config' | 'api_error';
@@ -350,6 +412,7 @@ export interface ProvisionClientDriveResult {
   jpgFolderUrl?: string;
   editedFolderUrl?: string;
   announcementFolderUrl?: string;
+  rawFolderUrl?: string;
   fullPath?: string;
   mirroredCount?: number;
   errorMessage?: string;
@@ -415,7 +478,7 @@ export async function createStructuredClientDriveFolders({
     const { folder: jpgFolder } = await findOrCreateFolder(clientFolder.id, 'JPG', accessToken);
     const { folder: editedFolder } = await findOrCreateFolder(
       clientFolder.id,
-      'Edited Files',
+      'Edited Photos',
       accessToken
     );
     const { folder: announcementFolder } = await findOrCreateFolder(
@@ -423,6 +486,7 @@ export async function createStructuredClientDriveFolders({
       'Announcement',
       accessToken
     );
+    const { folder: rawFolder } = await findOrCreateFolder(clientFolder.id, 'RAW', accessToken);
 
     let mirroredCount = 0;
     if (announcementSourceId) {
@@ -432,6 +496,16 @@ export async function createStructuredClientDriveFolders({
         accessToken
       );
     }
+
+    // Folder induk diset Viewer agar izin tiap subfolder bisa diatur terpisah.
+    // Saat awal dibuat: JPG, Edited Photos, Announcement, dan RAW berstatus Everyone Editor.
+    await setDriveAnyonePermission(clientFolder.id, 'reader', accessToken);
+    await Promise.all([
+      setDriveAnyonePermission(jpgFolder.id, 'writer', accessToken),
+      setDriveAnyonePermission(editedFolder.id, 'writer', accessToken),
+      setDriveAnyonePermission(announcementFolder.id, 'writer', accessToken),
+      setDriveAnyonePermission(rawFolder.id, 'writer', accessToken)
+    ]);
 
     const toFolderUrl = (id: string, webViewLink?: string) =>
       webViewLink || `https://drive.google.com/drive/folders/${id}`;
@@ -443,6 +517,7 @@ export async function createStructuredClientDriveFolders({
       jpgFolderUrl: toFolderUrl(jpgFolder.id, jpgFolder.webViewLink),
       editedFolderUrl: toFolderUrl(editedFolder.id, editedFolder.webViewLink),
       announcementFolderUrl: toFolderUrl(announcementFolder.id, announcementFolder.webViewLink),
+      rawFolderUrl: toFolderUrl(rawFolder.id, rawFolder.webViewLink),
       fullPath: parts.fullPath,
       mirroredCount
     };
@@ -455,6 +530,87 @@ export async function createStructuredClientDriveFolders({
         err instanceof Error
           ? err.message
           : 'Terjadi kesalahan saat membuat struktur folder Google Drive.'
+    };
+  }
+}
+
+/**
+ * Dipanggil saat Admin masuk ke 03 Photo Gallery:
+ * - Folder induk, JPG, Edited Photos, dan Announcement dikunci ke Everyone Viewer (View Only)
+ * - Subfolder RAW tetap Everyone Editor agar tim FG bisa mengunggah file RAW pilihan klien
+ */
+export async function lockClientGallerySubfoldersToViewer(
+  client: Pick<
+    ClientBooking,
+    | 'drive_folder_url'
+    | 'drive_jpg_folder_url'
+    | 'drive_edited_folder_url'
+    | 'drive_announcement_folder_url'
+    | 'drive_raw_folder_url'
+  >
+): Promise<{ ok: boolean; errorMessage?: string }> {
+  const accessToken = getDriveAccessToken();
+  if (!accessToken) {
+    return {
+      ok: false,
+      errorMessage: 'Akun Google Drive belum terhubung.'
+    };
+  }
+
+  const clientFolderId = !isPlaceholderDriveFolder(client.drive_folder_url)
+    ? extractDriveFolderId(client.drive_folder_url)
+    : null;
+  let jpgId = !isPlaceholderDriveFolder(client.drive_jpg_folder_url)
+    ? extractDriveFolderId(client.drive_jpg_folder_url)
+    : null;
+  let editedId = !isPlaceholderDriveFolder(client.drive_edited_folder_url)
+    ? extractDriveFolderId(client.drive_edited_folder_url)
+    : null;
+  let announcementId = !isPlaceholderDriveFolder(client.drive_announcement_folder_url)
+    ? extractDriveFolderId(client.drive_announcement_folder_url)
+    : null;
+  let rawId = !isPlaceholderDriveFolder(client.drive_raw_folder_url)
+    ? extractDriveFolderId(client.drive_raw_folder_url)
+    : null;
+
+  try {
+    // Jika ada subfolder URL yang belum tersimpan di record klien, cari langsung di dalam folder induk
+    if (clientFolderId && (!jpgId || !editedId || !announcementId || !rawId)) {
+      const children = await listChildFolders(clientFolderId, accessToken);
+      const findByNames = (names: string[]) =>
+        children.find(f => names.includes(f.name.trim().toLowerCase()))?.id || null;
+
+      jpgId = jpgId || findByNames(['jpg']);
+      editedId = editedId || findByNames(['edited photos', 'edited files']);
+      announcementId = announcementId || findByNames(['announcement']);
+      rawId = rawId || findByNames(['raw']);
+    }
+
+    // Pastikan folder induk Viewer dulu sebelum mengatur subfolder
+    if (clientFolderId) {
+      await setDriveAnyonePermission(clientFolderId, 'reader', accessToken);
+    }
+
+    const tasks: Array<Promise<void>> = [];
+    if (jpgId) tasks.push(setDriveAnyonePermission(jpgId, 'reader', accessToken));
+    if (editedId) tasks.push(setDriveAnyonePermission(editedId, 'reader', accessToken));
+    if (announcementId) tasks.push(setDriveAnyonePermission(announcementId, 'reader', accessToken));
+    if (rawId) tasks.push(setDriveAnyonePermission(rawId, 'writer', accessToken));
+
+    if (tasks.length === 0) {
+      return {
+        ok: false,
+        errorMessage: 'Folder Drive klien belum tersedia atau masih berupa placeholder.'
+      };
+    }
+
+    await Promise.all(tasks);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage:
+        err instanceof Error ? err.message : 'Gagal memperbarui izin folder Google Drive.'
     };
   }
 }

@@ -330,7 +330,8 @@ a[class*='bg-[#C5A572]']:not([class*='bg-gradient']):hover {
   animation: portalBorder 6s linear infinite;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
   pointer-events: none;
 }
 @keyframes portalBorder { to { background-position: 300% 0; } }
