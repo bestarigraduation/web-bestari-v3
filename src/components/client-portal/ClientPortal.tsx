@@ -374,6 +374,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     return Math.max(0, Math.min(10, diffDays));
   }, [client?.editing_deadline]);
 
+  // Calculate exact maximum completion date (+10 days from selection submission / deadline)
+  const editingMaxDateLabel = useMemo(() => {
+    if (client?.editing_deadline) {
+      return formatDateIndo(client.editing_deadline);
+    }
+    const baseDate = client?.selection_submitted_at
+      ? new Date(client.selection_submitted_at)
+      : new Date();
+    baseDate.setDate(baseDate.getDate() + 10);
+    return formatDateIndo(baseDate.toISOString().split('T')[0]);
+  }, [client?.editing_deadline, client?.selection_submitted_at]);
+
   // Calculate dynamic days remaining for Final Delivery 7-day link expiry (Stage 6)
   const finalAccessDaysRemaining = useMemo(() => {
     if (!client?.final_access_expires_at) return 7;
@@ -1433,7 +1445,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   Foto Sedang Dalam Proses Editing
                 </h1>
                 <p className="text-base font-bold text-[#C5A572]">
-                  Maksimal pengerjaan edit H+10 (Sisa H-{editingDaysRemaining} hari lagi), mohon bersabar.
+                  Maksimal pengerjaan edit H+10 (selesai maks tgl {editingMaxDateLabel} · Sisa H-{editingDaysRemaining} hari lagi), mohon bersabar.
                 </p>
                 <p className="text-xs text-[#9296A0] leading-relaxed">
                   Tim editor Bestari sedang melakukan color grading, retouching, dan finishing pada{' '}
@@ -1458,11 +1470,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     style={{ width: `${Math.max(10, ((10 - editingDaysRemaining) / 10) * 100)}%` }}
                   />
                 </div>
-                {client.editing_deadline && (
-                  <span className="text-[11px] text-[#666B76] block text-center font-mono">
-                    Estimasi Selesai: {formatDateIndo(client.editing_deadline)}
-                  </span>
-                )}
+                <span className="text-[11px] text-[#666B76] block text-center font-mono">
+                  Selesai Maksimal: {editingMaxDateLabel}
+                </span>
               </div>
 
               {(client.drive_jpg_folder_url || client.drive_folder_url) && (
