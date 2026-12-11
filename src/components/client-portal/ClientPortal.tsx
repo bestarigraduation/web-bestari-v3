@@ -511,6 +511,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           drive_folder_url: c.drive_folder_url || '',
           drive_jpg_folder_url: c.drive_jpg_folder_url,
           drive_edited_folder_url: c.drive_edited_folder_url,
+          drive_announcement_folder_url: (
+            c as unknown as { drive_announcement_folder_url?: string }
+          ).drive_announcement_folder_url,
           edit_quota: c.edit_quota,
           selected_photo_ids: c.selected_photo_ids || [],
           selection_deadline: c.selection_deadline,
@@ -1475,19 +1478,47 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </span>
               </div>
 
-              {(client.drive_jpg_folder_url || client.drive_folder_url) && (
-                <div className="max-w-md mx-auto space-y-2">
+              {(client.drive_folder_url || client.drive_jpg_folder_url) && (
+                <div className="max-w-md mx-auto space-y-2.5">
                   <a
-                    href={client.drive_jpg_folder_url || client.drive_folder_url}
+                    href={client.drive_folder_url || client.drive_jpg_folder_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#E3C58B] hover:bg-[#F1DBAA] text-[#1A1308] text-sm font-extrabold transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
-                    <span>Lihat Semua Foto di Google Drive</span>
+                    <span>Buka Folder Google Drive Anda</span>
                   </a>
+
+                  {(client.drive_jpg_folder_url || client.drive_announcement_folder_url) && (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {client.drive_jpg_folder_url && (
+                        <a
+                          href={client.drive_jpg_folder_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] text-xs font-semibold text-[#D8C49D] inline-flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-[#C5A572]" />
+                          <span>Folder JPG</span>
+                        </a>
+                      )}
+                      {client.drive_announcement_folder_url && (
+                        <a
+                          href={client.drive_announcement_folder_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Baca Announcement</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+
                   <p className="text-[11px] text-[#9296A0] leading-relaxed">
-                    Sambil menunggu hasil edit, Anda tetap bisa melihat dan mengunduh seluruh foto dari sesi Anda di folder ini. Jika link tidak terbuka, salin lalu tempel di browser.
+                    Di folder utama Anda tersedia subfolder <strong>JPG</strong>, <strong>Edited Files</strong>, dan <strong>Announcement</strong>. Sambil menunggu hasil edit, Anda tetap bisa melihat seluruh foto mentah serta membaca informasi pada folder Announcement.
                   </p>
                 </div>
               )}
