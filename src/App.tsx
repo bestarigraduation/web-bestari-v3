@@ -456,6 +456,9 @@ export default function App() {
               packages={store.packages}
               addons={store.addons}
               photographers={store.photographers}
+              photographerProfiles={store.photographerProfiles}
+              onMarkRawComplete={store.markRawCompleteManually}
+              onCheckRawNow={clientId => store.runFgAutomationNow(clientId)}
               messageTemplates={store.messageTemplates}
               selectedYear={store.selectedYear}
               isDriveConnected={store.isDriveConnected}
@@ -532,6 +535,8 @@ export default function App() {
               packages={store.packages}
               addons={store.addons}
               photographers={store.photographers}
+              photographerProfiles={store.photographerProfiles}
+              fgAutomationStatus={store.fgAutomationStatus}
               messageTemplates={store.messageTemplates}
               driveConfig={store.driveConfig}
               isDriveConnected={store.isDriveConnected}
@@ -547,7 +552,10 @@ export default function App() {
               onDeleteAddon={store.deleteAddon}
               onAddPhotographer={store.addPhotographer}
               onUpdatePhotographer={store.updatePhotographer}
+              onUpdatePhotographerProfile={store.updatePhotographerProfile}
               onDeletePhotographer={store.deletePhotographer}
+              onReconnectGoogle={() => void store.connectGoogleDrive({ force: true })}
+              onRunFgAutomationNow={() => store.runFgAutomationNow()}
               onUpdateMessageTemplates={store.updateMessageTemplates}
               onResetMessageTemplates={store.resetMessageTemplates}
               onUpdateDriveConfig={store.updateDriveConfig}
@@ -563,6 +571,7 @@ export default function App() {
                 packages: store.packages,
                 addons: store.addons,
                 photographers: store.photographers,
+                photographerProfiles: store.photographerProfiles,
                 messageTemplates: store.messageTemplates,
                 driveConfig: store.driveConfig,
                 logs: store.logs

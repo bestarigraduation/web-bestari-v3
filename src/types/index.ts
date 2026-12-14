@@ -68,8 +68,55 @@ export interface ClientBooking {
   invoice_drive_file_id?: string;
   invoice_drive_file_url?: string;
   invoice_drive_error?: string;
+  /** Status internal alur kerja FG: pengecekan RAW, acara Google Calendar, antrean kunci folder. */
+  fg_workflow?: FgWorkflowState;
   created_at: string;
   updated_at: string;
+}
+
+/** Data tambahan tiap fotografer (disimpan per nama FG). */
+export interface PhotographerProfile {
+  email?: string;
+  whatsapp?: string;
+  /** Kirim undangan Google Calendar ke email FG ini. */
+  calendar_enabled?: boolean;
+}
+
+export type PhotographerProfiles = Record<string, PhotographerProfile>;
+
+export type RawUploadStatus = 'waiting' | 'partial' | 'complete';
+
+/** Hasil pencocokan isi subfolder RAW dengan list edit klien (penanda internal, tidak tampil di portal klien). */
+export interface RawUploadState {
+  status: RawUploadStatus;
+  expected: number;
+  found: number;
+  /** Kode foto yang belum ditemukan di folder RAW (maks. 100). */
+  missing: string[];
+  checked_at?: string;
+  completed_at?: string;
+  completed_by?: 'auto' | 'manual';
+  fg_reported_at?: string;
+  fg_reported_by?: string;
+  error?: string;
+}
+
+export interface CalendarEventRef {
+  event_id: string;
+  email: string;
+  sig: string;
+  /** Tanggal acara (khusus tugas RAW yang digeser ke hari ini). */
+  date?: string;
+  synced_at: string;
+}
+
+export interface FgWorkflowState {
+  raw?: RawUploadState;
+  gcal_session?: CalendarEventRef;
+  gcal_raw?: CalendarEventRef;
+  calendar_error?: string;
+  /** Penguncian izin folder Drive (tahap 03) gagal dan perlu dicoba lagi. */
+  drive_lock_pending?: boolean;
 }
 
 export interface BookingRequest {
@@ -164,7 +211,7 @@ export interface PackagePlan {
 
 export interface SystemNotification {
   id: string;
-  type: 'booking_request' | 'pending_dp' | 'upcoming_session' | 'jpg_pending' | 'selection_pending' | 'selection_submitted' | 'editing_deadline' | 'overdue' | 'final_access' | 'payment_pending' | 'feedback_submitted';
+  type: 'booking_request' | 'pending_dp' | 'upcoming_session' | 'jpg_pending' | 'selection_pending' | 'selection_submitted' | 'editing_deadline' | 'overdue' | 'final_access' | 'payment_pending' | 'feedback_submitted' | 'raw_pending';
   title: string;
   message: string;
   timestamp: string;

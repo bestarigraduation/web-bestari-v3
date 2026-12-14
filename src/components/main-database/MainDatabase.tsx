@@ -28,7 +28,8 @@ import {
   ClientBooking,
   Transaction,
   PackagePlan,
-  MessageTemplates
+  MessageTemplates,
+  PhotographerProfiles
 } from '../../types';
 import { formatDateIndo, getStatusDetails } from '../../utils/formatters';
 import type { DriveUploadResult } from '../../services/googleDriveAuth';
@@ -42,6 +43,9 @@ interface MainDatabaseProps {
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
+  photographerProfiles?: PhotographerProfiles;
+  onMarkRawComplete?: (clientId: string) => void;
+  onCheckRawNow?: (clientId: string) => void;
   messageTemplates: MessageTemplates;
   selectedYear: number;
   isDriveConnected: boolean;
@@ -88,6 +92,9 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   packages,
   addons,
   photographers,
+  photographerProfiles,
+  onMarkRawComplete,
+  onCheckRawNow,
   messageTemplates,
   selectedYear,
   isDriveConnected,
@@ -1133,6 +1140,9 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
           packages={packages}
           addons={addons}
           photographers={photographers}
+          photographerProfiles={photographerProfiles}
+          onMarkRawComplete={onMarkRawComplete}
+          onCheckRawNow={onCheckRawNow}
           messageTemplates={messageTemplates}
           isDriveConnected={isDriveConnected}
           onClose={() => {

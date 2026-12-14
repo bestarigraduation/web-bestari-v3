@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase';
 import type { ClientBooking } from '../types';
 
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive'];
+/** Izin Google Calendar untuk membuat acara sesi foto & tugas RAW lalu mengundang FG. */
+export const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.events'];
+export const GOOGLE_OAUTH_SCOPES = [...DRIVE_SCOPES, ...CALENDAR_SCOPES];
 
 export const DEFAULT_MAIN_DRIVE_URL =
   'https://drive.google.com/drive/folders/17x17CBaPrr-BSAgvBDPsjhb7mVJniacj';
@@ -61,7 +64,9 @@ export const initDriveAuth = (
   return () => listener.subscription.unsubscribe();
 };
 
-export const googleDriveSignIn = async (): Promise<{
+export const googleDriveSignIn = async (
+  options: { force?: boolean } = {}
+): Promise<{
   user: User;
   accessToken: string;
 } | null> => {
@@ -70,7 +75,8 @@ export const googleDriveSignIn = async (): Promise<{
   }
 
   const { data: currentData } = await supabase.auth.getSession();
-  if (currentData.session?.user && currentData.session.provider_token) {
+  // force: minta login ulang ke Google (token kedaluwarsa atau perlu izin Calendar baru)
+  if (!options.force && currentData.session?.user && currentData.session.provider_token) {
     cachedAccessToken = currentData.session.provider_token;
     return {
       user: currentData.session.user,
@@ -82,7 +88,7 @@ export const googleDriveSignIn = async (): Promise<{
     provider: 'google',
     options: {
       redirectTo: window.location.origin,
-      scopes: DRIVE_SCOPES.join(' '),
+      scopes: GOOGLE_OAUTH_SCOPES.join(' '),
       queryParams: {
         access_type: 'offline',
         prompt: 'consent'
@@ -803,3 +809,68 @@ export const fetchDriveImageBlobUrl = async (fileId: string): Promise<string | n
     return null;
   }
 };
+
+
+// ============================================================================
+// Pengecekan folder RAW (dipakai otomatisasi FG)
+// ============================================================================
+
+export class GoogleApiError extends Error {
+  status: number;
+  reason?: string;
+  constructor(message: string, status: number, reason?: string) {
+    super(message);
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+/** Cari ID subfolder klien (mis. RAW) dari URL tersimpan, atau dari nama subfolder di folder induk. */
+export async function resolveClientSubfolderId(
+  client: Pick<ClientBooking, 'drive_folder_url'> & { subfolderUrl?: string },
+  subfolderNames: string[]
+): Promise<string | null> {
+  const direct = !isPlaceholderDriveFolder(client.subfolderUrl)
+    ? extractDriveFolderId(client.subfolderUrl)
+    : null;
+  if (direct) return direct;
+  const accessToken = getDriveAccessToken();
+  const parentId = !isPlaceholderDriveFolder(client.drive_folder_url)
+    ? extractDriveFolderId(client.drive_folder_url)
+    : null;
+  if (!accessToken || !parentId) return null;
+  const children = await listChildFolders(parentId, accessToken);
+  const wanted = subfolderNames.map(n => n.trim().toLowerCase());
+  return children.find(f => wanted.includes(f.name.trim().toLowerCase()))?.id || null;
+}
+
+/** Semua nama file (bukan folder) di satu folder Drive, termasuk halaman berikutnya. */
+export async function listDriveFolderFileNames(folderId: string): Promise<string[]> {
+  const accessToken = getDriveAccessToken();
+  if (!accessToken) throw new GoogleApiError('Akun Google Drive belum terhubung.', 401);
+  const names: string[] = [];
+  let pageToken = '';
+  for (let page = 0; page < 20; page++) {
+    const query = encodeURIComponent(
+      `'${folderId}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed=false`
+    );
+    const url =
+      `https://www.googleapis.com/drive/v3/files?q=${query}&fields=nextPageToken,files(name)` +
+      `&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true` +
+      (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '');
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new GoogleApiError(
+        err?.error?.message || `Gagal membaca folder RAW (HTTP ${res.status}).`,
+        res.status,
+        err?.error?.errors?.[0]?.reason
+      );
+    }
+    const data = (await res.json()) as { files?: Array<{ name: string }>; nextPageToken?: string };
+    (data.files || []).forEach(f => names.push(f.name));
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
+  }
+  return names;
+}

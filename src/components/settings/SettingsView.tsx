@@ -32,10 +32,13 @@ import {
   AddOnItem,
   Region,
   MessageTemplates,
-  DriveConfigSettings
+  DriveConfigSettings,
+  PhotographerProfile,
+  PhotographerProfiles
 } from '../../types';
 import { formatRupiah } from '../../utils/formatters';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
+import { PhotographerTeamPanel, type FgAutomationStatusView } from './PhotographerTeamPanel';
 import {
   DEFAULT_ADMIN_WHATSAPP,
   formatWhatsappDisplay,
@@ -48,6 +51,8 @@ interface SettingsViewProps {
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
+  photographerProfiles: PhotographerProfiles;
+  fgAutomationStatus: FgAutomationStatusView;
   messageTemplates: MessageTemplates;
   driveConfig: DriveConfigSettings;
   isDriveConnected: boolean;
@@ -61,9 +66,12 @@ interface SettingsViewProps {
   onAddAddon: (addon: Omit<AddOnItem, 'id'>) => AddOnItem;
   onUpdateAddon: (addonId: string, updates: Partial<AddOnItem>) => void;
   onDeleteAddon: (addonId: string) => void;
-  onAddPhotographer: (name: string) => boolean;
+  onAddPhotographer: (name: string, profile?: PhotographerProfile) => boolean;
   onUpdatePhotographer: (oldName: string, newName: string) => boolean;
+  onUpdatePhotographerProfile: (name: string, profile: PhotographerProfile) => void;
   onDeletePhotographer: (name: string) => void;
+  onReconnectGoogle: () => void;
+  onRunFgAutomationNow: () => void;
   onUpdateMessageTemplates: (updates: Partial<MessageTemplates>) => void;
   onResetMessageTemplates: () => void;
   onUpdateDriveConfig: (updates: Partial<DriveConfigSettings>) => void;
@@ -89,6 +97,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   packages,
   addons,
   photographers,
+  photographerProfiles,
+  fgAutomationStatus,
   messageTemplates,
   driveConfig,
   isDriveConnected,
@@ -104,7 +114,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onDeleteAddon,
   onAddPhotographer,
   onUpdatePhotographer,
+  onUpdatePhotographerProfile,
   onDeletePhotographer,
+  onReconnectGoogle,
+  onRunFgAutomationNow,
   onUpdateMessageTemplates,
   onResetMessageTemplates,
   onUpdateDriveConfig,
@@ -159,10 +172,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [addonFormError, setAddonFormError] = useState('');
 
   // Photographer management states
-  const [newFgName, setNewFgName] = useState('');
-  const [fgError, setFgError] = useState('');
-  const [editingFgOriginal, setEditingFgOriginal] = useState<string | null>(null);
-  const [editingFgValue, setEditingFgValue] = useState('');
 
   // Message templates draft state & active sub-template selector
   const [templateDraft, setTemplateDraft] = useState<MessageTemplates>(messageTemplates);
@@ -430,35 +439,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setTimeout(() => setAddonSavedId(null), 2000);
   };
 
-  const handleAddFgSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFgError('');
-    if (!newFgName.trim()) {
-      setFgError('Nama fotografer tidak boleh kosong.');
-      return;
-    }
-    const ok = onAddPhotographer(newFgName);
-    if (!ok) {
-      setFgError('Nama fotografer sudah terdaftar di daftar resmi.');
-      return;
-    }
-    setNewFgName('');
-  };
-
-  const handleSaveFgEdit = (originalName: string) => {
-    setFgError('');
-    if (!editingFgValue.trim()) {
-      setFgError('Nama fotografer tidak boleh kosong.');
-      return;
-    }
-    const ok = onUpdatePhotographer(originalName, editingFgValue);
-    if (!ok) {
-      setFgError('Nama fotografer tersebut sudah digunakan.');
-      return;
-    }
-    setEditingFgOriginal(null);
-    setEditingFgValue('');
-  };
 
   const handleSaveTemplates = () => {
     onUpdateMessageTemplates(templateDraft);
@@ -1118,101 +1098,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Subfolder 3: Tim Fotografer */}
           {activeFolder === 'photographers' && (
-            <div className="p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4 text-xs">
-              {fgError && (
-                <div className="p-3 bg-rose-950/60 border border-rose-800 text-rose-300 rounded-xl">
-                  {fgError}
-                </div>
-              )}
-
-              <form onSubmit={handleAddFgSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  type="text"
-                  value={newFgName}
-                  onChange={e => setNewFgName(e.target.value)}
-                  placeholder="Ketik nama fotografer baru..."
-                  className="flex-1 px-3.5 py-2 bg-[#111318] border border-[#292D35] rounded-xl text-[#F2F1ED] placeholder-[#666B76] focus:outline-none focus:border-[#C5A572]"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah FG</span>
-                </button>
-              </form>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {photographers.map((fg, idx) => {
-                  const isEditing = editingFgOriginal === fg;
-                  return (
-                    <div
-                      key={fg}
-                      className="px-3.5 py-2.5 bg-[#1D2027] border border-[#292D35] rounded-xl flex items-center justify-between gap-3"
-                    >
-                      {isEditing ? (
-                        <div className="flex-1 flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={editingFgValue}
-                            onChange={e => setEditingFgValue(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 bg-[#111318] border border-[#C5A572] rounded-lg text-[#F2F1ED] focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveFgEdit(fg)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#C5A572] text-[#0B0C0F] font-bold"
-                          >
-                            Simpan
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingFgOriginal(null);
-                              setEditingFgValue('');
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#111318] text-[#9296A0] border border-[#292D35]"
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="text-[#C5A572] font-mono tabular-nums shrink-0">
-                              {String(idx + 1).padStart(2, '0')}.
-                            </span>
-                            <span className="font-semibold text-[#F2F1ED] truncate">{fg}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingFgOriginal(fg);
-                                setEditingFgValue(fg);
-                                setFgError('');
-                              }}
-                              className="p-1.5 rounded-lg bg-[#111318] hover:bg-[#252932] text-[#D8C49D] border border-[#292D35]"
-                              title="Edit nama fotografer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeletePhotographer(fg)}
-                              className="p-1.5 rounded-lg bg-[#111318] hover:bg-rose-950/60 text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
-                              title="Hapus FG"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <PhotographerTeamPanel
+              photographers={photographers}
+              profiles={photographerProfiles}
+              isDriveConnected={isDriveConnected}
+              driveUserEmail={driveUserEmail}
+              automationStatus={fgAutomationStatus}
+              onAddPhotographer={onAddPhotographer}
+              onUpdatePhotographer={onUpdatePhotographer}
+              onUpdatePhotographerProfile={onUpdatePhotographerProfile}
+              onDeletePhotographer={onDeletePhotographer}
+              onReconnectGoogle={onReconnectGoogle}
+              onRunAutomationNow={onRunFgAutomationNow}
+            />
           )}
 
           {/* Subfolder 4: Operational Rules */}

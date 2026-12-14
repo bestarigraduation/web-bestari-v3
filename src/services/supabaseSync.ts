@@ -1,6 +1,6 @@
 import type { User, RealtimeChannel } from '@supabase/supabase-js';
 import { ADMIN_EMAIL, sha256Hex, supabase } from '../lib/supabase';
-import { getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
+import { GOOGLE_OAUTH_SCOPES, getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
 import type {
   ActivityLogItem,
   AddOnItem,
@@ -9,6 +9,8 @@ import type {
   DriveConfigSettings,
   MessageTemplates,
   PackagePlan,
+  PhotographerProfiles,
+  RawUploadState,
   SystemNotification,
   Transaction
 } from '../types';
@@ -28,6 +30,7 @@ export interface BestariSnapshotPayload {
   notifications: SystemNotification[];
   selectedYear: number;
   photographers: string[];
+  photographerProfiles: PhotographerProfiles;
   messageTemplates: MessageTemplates;
   driveConfig: DriveConfigSettings;
 }
@@ -52,9 +55,22 @@ export interface FgFieldUpdateDoc {
   id: string;
   board_hash: string;
   client_id: string;
-  action: 'mark_photo_session' | 'mark_jpg_uploaded';
+  action: FgFieldAction;
   fg_name: string;
   created_at: string;
+}
+
+export type FgFieldAction = 'mark_photo_session' | 'mark_jpg_uploaded' | 'mark_raw_uploaded';
+
+/** Detail lengkap klien untuk Portal Tim FG (kolom jsonb fg_detail di tabel fg_sessions). */
+export interface FgSessionDetail {
+  phone?: string;
+  instagram?: string;
+  addons?: string[];
+  drive_raw_folder_url?: string;
+  selection_submitted_at?: string;
+  selected_photos_count?: number;
+  raw?: RawUploadState;
 }
 
 export interface PortalCardDoc {
@@ -122,6 +138,7 @@ export interface FgSessionCardDoc {
   drive_edited_folder_url?: string;
   selected_photo_ids: string[];
   editing_deadline?: string;
+  fg_detail?: FgSessionDetail;
 }
 
 // Cache in-memory agar pemindaian folder Drive tidak berulang terlalu sering
@@ -191,7 +208,7 @@ export async function signInAdminWithGoogleSupabase(): Promise<void> {
     provider: 'google',
     options: {
       redirectTo: window.location.origin,
-      scopes: 'https://www.googleapis.com/auth/drive',
+      scopes: GOOGLE_OAUTH_SCOPES.join(' '),
       queryParams: {
         access_type: 'offline',
         prompt: 'consent'
@@ -272,7 +289,15 @@ function buildPortalCardPayload(
   });
 }
 
-function buildFgSessionPayload(c: ClientBooking, boardHash: string): FgSessionCardDoc {
+function buildFgSessionPayload(
+  c: ClientBooking,
+  boardHash: string,
+  addons: AddOnItem[]
+): FgSessionCardDoc {
+  const addonNames = (Array.isArray(c.selected_addons) ? c.selected_addons : [])
+    .map(id => addons.find(a => a.id === id)?.name || id)
+    .filter(Boolean)
+    .slice(0, 30);
   return sanitizeForDb({
     id: c.id,
     board_hash: boardHash,
@@ -295,7 +320,18 @@ function buildFgSessionPayload(c: ClientBooking, boardHash: string): FgSessionCa
     selected_photo_ids: Array.isArray(c.selected_photo_ids)
       ? c.selected_photo_ids.slice(0, 200)
       : [],
-    editing_deadline: c.editing_deadline
+    editing_deadline: c.editing_deadline,
+    fg_detail: {
+      phone: c.phone || undefined,
+      instagram: c.instagram || undefined,
+      addons: addonNames,
+      drive_raw_folder_url: c.drive_raw_folder_url || undefined,
+      selection_submitted_at: c.selection_submitted_at || undefined,
+      selected_photos_count: c.selected_photos_count,
+      raw: c.fg_workflow?.raw
+        ? { ...c.fg_workflow.raw, missing: c.fg_workflow.raw.missing.slice(0, 100) }
+        : undefined
+    }
   });
 }
 
@@ -446,7 +482,7 @@ export async function syncSnapshotToSupabase(
       }
 
       if (c.status !== 'cancelled') {
-        fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash));
+        fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash, snapshot.addons));
       }
     }
 
@@ -521,6 +557,7 @@ export async function syncSnapshotToSupabase(
       id: 'studio',
       selected_year: Math.round(Number(snapshot.selectedYear || 2027)),
       photographers: snapshot.photographers.slice(0, 100),
+      photographer_profiles: snapshot.photographerProfiles || {},
       message_templates: snapshot.messageTemplates,
       drive_config: snapshot.driveConfig,
       updated_at: new Date().toISOString()
@@ -528,6 +565,7 @@ export async function syncSnapshotToSupabase(
     const settingsSig = JSON.stringify({
       selected_year: settingsRow.selected_year,
       photographers: settingsRow.photographers,
+      photographer_profiles: settingsRow.photographer_profiles,
       message_templates: settingsRow.message_templates,
       drive_config: settingsRow.drive_config
     });
@@ -651,11 +689,15 @@ export async function loadInitialSupabaseState(
     known.settingsSig = JSON.stringify({
       selected_year: sData.selected_year,
       photographers: sData.photographers,
+      photographer_profiles: sData.photographer_profiles || {},
       message_templates: sData.message_templates,
       drive_config: sData.drive_config
     });
     if (typeof sData.selected_year === 'number') partial.selectedYear = sData.selected_year;
     if (Array.isArray(sData.photographers)) partial.photographers = sData.photographers;
+    if (sData.photographer_profiles && typeof sData.photographer_profiles === 'object') {
+      partial.photographerProfiles = sData.photographer_profiles as PhotographerProfiles;
+    }
     if (sData.message_templates) partial.messageTemplates = sData.message_templates;
     if (sData.drive_config) partial.driveConfig = sData.drive_config;
   }
@@ -951,7 +993,7 @@ export async function fetchFgBoardByPin(pin: string): Promise<{
 export async function submitFgUpdateToSupabase(params: {
   boardHash: string;
   clientId: string;
-  action: 'mark_photo_session' | 'mark_jpg_uploaded';
+  action: FgFieldAction;
   fgName: string;
 }): Promise<void> {
   if (!supabase) throw new Error('Supabase belum terkonfigurasi.');

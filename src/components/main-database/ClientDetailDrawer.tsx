@@ -30,8 +30,11 @@ import {
   Transaction,
   PackagePlan,
   Region,
-  MessageTemplates
+  MessageTemplates,
+  PhotographerProfiles
 } from '../../types';
+import { FgWorkflowSection } from './FgWorkflowSection';
+import { buildEditListText, buildFgBriefText } from '../../utils/fgMessages';
 import {
   buildClientDrivePathParts,
   isPlaceholderDriveFolder,
@@ -41,8 +44,6 @@ import { buildInvoiceNumber, downloadInvoicePdf } from '../../utils/invoiceGener
 import {
   formatRupiah,
   formatDateIndo,
-  formatDateIndoLong,
-  formatDayDateIndoLong,
   formatDayMonthIndo,
   extractLastThreeDigits,
   sortPhotoCodesAscending,
@@ -58,6 +59,9 @@ interface ClientDetailDrawerProps {
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
+  photographerProfiles?: PhotographerProfiles;
+  onMarkRawComplete?: (clientId: string) => void;
+  onCheckRawNow?: (clientId: string) => void;
   messageTemplates: MessageTemplates;
   isDriveConnected: boolean;
   onClose: () => void;
@@ -79,6 +83,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   packages,
   addons,
   photographers,
+  photographerProfiles = {},
+  onMarkRawComplete,
+  onCheckRawNow,
   messageTemplates,
   isDriveConnected,
   onClose,
@@ -251,49 +258,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   const handleCopyPhotographerChat = async () => {
-    const clientName = client.client_name?.trim() || '-';
-    const photoDateText = formatDateIndoLong(client.photo_date);
-    const campus = client.campus?.trim() || '-';
-    const cleanPhone =
-      (client.phone || '').replace(/[^\d+]/g, '') || client.phone?.trim() || '-';
-    const photographerName = client.photographer?.trim() || '-';
-    const dayDateText = formatDayDateIndoLong(client.photo_date);
-    const rawSessionTime = client.session_time?.trim() || '-';
-    const sessionTime =
-      rawSessionTime === '-' || /\b(WIB|WITA|WIT)\b/i.test(rawSessionTime)
-        ? rawSessionTime
-        : `${rawSessionTime} WIB`;
-
-    const briefMessage = [
-      '*DATA KLIEN*',
-      `Nama : ${clientName}`,
-      `Tgl & Kampus : ${photoDateText} & ${campus}`,
-      `Nomor WA : ${cleanPhone}`,
-      '',
-      '---',
-      '',
-      '*FORMAT CHAT KE KLIEN*',
-      '',
-      `Hai Kak ${clientName}! 👋`,
-      '',
-      `Perkenalkan, saya ${photographerName}, fotografer dari *Bestari Graduation* yang akan mendampingi sesi foto wisuda Kakak pada:`,
-      '',
-      `📅 Hari, tanggal : ${dayDateText}`,
-      `🎓 Kampus : ${campus}`,
-      `⏰ Waktu : ${sessionTime}`,
-      '',
-      'Sebelum sesi foto berlangsung, ada beberapa hal yang ingin saya konfirmasi terlebih dahulu:',
-      '',
-      '1. *Meetpoint:* Kakak ingin bertemu di titik mana? Apakah ada spot foto tertentu yang ingin dikunjungi?',
-      '2. *Warna pakaian:* Boleh diinformasikan warna outfit yang akan Kakak gunakan?',
-      '3. *Request foto:* Apakah ada referensi atau pose tertentu yang ingin dicoba? Jika ada, boleh langsung dikirim melalui chat ini.',
-      '4. *Angle foto:* Kakak memiliki preferensi angle kanan, kiri, atau keduanya?',
-      '',
-      'Jika ada kebutuhan khusus lainnya, jangan ragu untuk menyampaikannya, ya, Kak.',
-      '',
-      'Terima kasih dan sampai bertemu di sesi foto nanti! 🤗📸'
-    ].join('\n');
-
+    const briefMessage = buildFgBriefText(client, client.photographer?.trim() || '-');
     await copyTextToClipboard(briefMessage);
     setCopiedBrief(true);
     setTimeout(() => setCopiedBrief(false), 2000);
@@ -374,15 +339,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   );
 
   const handleCopyPhotoList = async () => {
-    const submissionDate = formatDayMonthIndo(client.selection_submitted_at || client.updated_at);
-    const listText = [
-      `Nama client: ${client.client_name}`,
-      `Univ: ${client.campus}`,
-      `Tgl penyerahan list: ${submissionDate}`,
-      '',
-      'Silahkan menuliskan 3 angka terakhir yang ada pada nama filenya :',
-      ...sortedPhotoCodes.map((code, idx) => `${idx + 1}. ${extractLastThreeDigits(code)}`)
-    ].join('\n');
+    const listText = buildEditListText({
+      clientName: client.client_name,
+      campus: client.campus,
+      submittedAt: client.selection_submitted_at || client.updated_at,
+      codes: sortedPhotoCodes
+    });
 
     await copyTextToClipboard(listText);
     setCopiedPhotoList(true);
@@ -983,6 +945,16 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </button>
                 </div>
               </section>
+            )}
+
+            {onMarkRawComplete && onCheckRawNow && (
+              <FgWorkflowSection
+                client={client}
+                photographerProfiles={photographerProfiles}
+                isDriveConnected={isDriveConnected}
+                onMarkRawComplete={onMarkRawComplete}
+                onCheckRawNow={onCheckRawNow}
+              />
             )}
 
             {/* 2. Client Profile & Fast Actions */}
