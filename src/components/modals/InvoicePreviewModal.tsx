@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isTransactionOfClient } from '../../utils/transactions';
 import {
   X,
   Download,
@@ -55,7 +56,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   const totalBill = client.total_price || client.package_price || 0;
 
   const clientTxs = transactions.filter(
-    t => (t.client_id === client.id || t.order_id === client.order_id) && t.status === 'verified'
+    t => isTransactionOfClient(t, client) && t.status === 'verified'
   );
 
   let addonRecordedTotal = 0;

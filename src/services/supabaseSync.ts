@@ -1,4 +1,5 @@
 import type { User, RealtimeChannel } from '@supabase/supabase-js';
+import { isTransactionOfClient } from '../utils/transactions';
 import { ADMIN_EMAIL, sha256Hex, supabase } from '../lib/supabase';
 import { GOOGLE_OAUTH_SCOPES, getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
 import type {
@@ -239,7 +240,7 @@ function buildPortalCardPayload(
   galleryFiles: MirroredGalleryFile[]
 ): PortalCardDoc {
   const clientTxs = transactions
-    .filter(t => t.client_id === c.id || t.order_id === c.order_id)
+    .filter(t => isTransactionOfClient(t, c))
     .slice(0, 20)
     .map(t => ({
       id: t.id,
@@ -968,8 +969,17 @@ export async function fetchFgBoardByPin(pin: string): Promise<{
   if (!supabase) return null;
   const cleanPin = pin.trim();
   if (!cleanPin) return null;
+  return fetchFgBoardByHash(await sha256Hex(`fg:${cleanPin}`));
+}
 
-  const boardHash = await sha256Hex(`fg:${cleanPin}`);
+/** Muat papan FG dari hash kode akses yang tersimpan di perangkat FG (tanpa menyimpan kodenya). */
+export async function fetchFgBoardByHash(boardHash: string): Promise<{
+  boardHash: string;
+  selectedYear: number;
+  photographers: string[];
+  sessions: FgSessionCardDoc[];
+} | null> {
+  if (!supabase || !/^[a-f0-9]{64}$/.test(boardHash)) return null;
   try {
     const [boardRes, sessionsRes] = await Promise.all([
       supabase.from('fg_boards').select('*').eq('board_hash', boardHash).maybeSingle(),

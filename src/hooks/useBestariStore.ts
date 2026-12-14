@@ -1,4 +1,5 @@
 import { setAdminWhatsapp } from '../utils/adminContact';
+import { findOrphanTransactions, isTransactionOfClient } from '../utils/transactions';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClientBooking,
@@ -1324,9 +1325,14 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       const fromId = parseInt(c.client_id_display || '', 10);
       return Math.max(m, Number.isFinite(fromId) ? fromId : 0, c.booking_sequence || 0);
     }, 0);
-    const nextSeq = maxSeq + 1;
     if (targetYear !== selectedYear) setSelectedYear(targetYear);
     const bookingDateStr = new Date().toISOString().split('T')[0];
+    // Order ID tidak boleh sama dengan klien/transaksi mana pun (termasuk klien yang pernah dihapus)
+    const usedOrderIds = new Set([...clients.map(c => c.order_id), ...transactions.map(t => t.order_id)]);
+    let nextSeq = maxSeq + 1;
+    while (usedOrderIds.has(generateBookingId(nextSeq, bookingDateStr)) && nextSeq < maxSeq + 1000) {
+      nextSeq += 1;
+    }
     const newOrderId = generateBookingId(nextSeq, bookingDateStr);
     const pin = generatePinFromDate(bookingDateStr);
     const pkg = packages.find(p => p.id === req.package_id) || {
@@ -1616,6 +1622,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
     queueCalendarDeletion([target]);
     setClients(prev => prev.filter(c => c.id !== clientId));
+    setTransactions(prev => prev.filter(t => !isTransactionOfClient(t, target)));
     setNotifications(prev =>
       prev.filter(n => n.client_id !== clientId && n.order_id !== target.order_id)
     );
@@ -1639,6 +1646,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
     queueCalendarDeletion(targets);
     setClients(prev => prev.filter(c => !idSet.has(c.id)));
+    setTransactions(prev => prev.filter(t => !targets.some(c => isTransactionOfClient(t, c))));
     setNotifications(prev =>
       prev.filter(
         n => !(n.client_id && idSet.has(n.client_id)) && !(n.order_id && orderIdSet.has(n.order_id))
@@ -2075,6 +2083,24 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return targets.length;
   };
 
+  /** Hapus transaksi milik klien yang sudah tidak ada (sisa penghapusan klien versi lama). */
+  const removeOrphanTransactions = (): number => {
+    const orphans = findOrphanTransactions(transactions, clients);
+    if (orphans.length === 0) return 0;
+    const orphanIds = new Set(orphans.map(t => t.id));
+    setTransactions(prev => prev.filter(t => !orphanIds.has(t.id)));
+    const total = orphans.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    addLog({
+      action: 'Bersihkan Transaksi Klien Terhapus',
+      event_type: 'payment',
+      details: `Menghapus ${orphans.length} transaksi (total Rp ${total.toLocaleString('id-ID')}) milik klien yang sudah dihapus: ${orphans
+        .slice(0, 10)
+        .map(t => `${t.type} ${t.client_name} (${t.order_id})`)
+        .join(', ')}`
+    });
+    return orphans.length;
+  };
+
   // 4. Record New Transaction
   const addTransaction = (newTx: Omit<Transaction, 'id' | 'created_at'>) => {
     const fullTx: Transaction = {
@@ -2093,7 +2119,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         transactions
           .filter(
             t =>
-              (t.client_id === client.id || t.order_id === client.order_id) &&
+              isTransactionOfClient(t, client) &&
               t.status === 'verified'
           )
           .reduce((sum, t) => sum + t.amount, 0) + newTx.amount;
@@ -2508,6 +2534,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     bulkAssignPhotographer,
     bulkDeleteClients,
     addTransaction,
+    removeOrphanTransactions,
     addBookingRequest,
     addPhotographer,
     updatePhotographer,

@@ -15,21 +15,27 @@ import {
 import { Transaction, ClientBooking } from '../../types';
 import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
 import { CountUp } from '../common/CountUp';
+import { findOrphanTransactions } from '../../utils/transactions';
 
 interface FinanceViewProps {
   transactions: Transaction[];
   clients: ClientBooking[];
   selectedYear: number;
   onOpenNewTransactionModal: () => void;
+  onRemoveOrphanTransactions?: () => number;
 }
 
 export const FinanceView: React.FC<FinanceViewProps> = ({
   transactions,
   clients,
   selectedYear,
-  onOpenNewTransactionModal
+  onOpenNewTransactionModal,
+  onRemoveOrphanTransactions
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
+  const [confirmOrphanCleanup, setConfirmOrphanCleanup] = useState(false);
+  const orphanTransactions = findOrphanTransactions(transactions, clients);
+  const orphanTotal = orphanTransactions.reduce((sum, t) => sum + Number(t.amount || 0), 0);
   const [activeTab, setActiveTab] = useState<'transactions' | 'outstanding'>('transactions');
 
   // Filter clients by selected year
@@ -208,6 +214,59 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </p>
         </div>
       </div>
+
+      {orphanTransactions.length > 0 && onRemoveOrphanTransactions && (
+        <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-700/50 text-xs text-amber-100 space-y-2.5">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                Ada {orphanTransactions.length} transaksi ({formatRupiah(orphanTotal)}) milik klien yang sudah dihapus.
+              </p>
+              <p className="text-amber-200/80">
+                Transaksi ini tidak punya klien lagi tetapi masih ikut terhitung di Cash Received:{' '}
+                {orphanTransactions
+                  .slice(0, 6)
+                  .map(t => `${t.type} ${t.client_name} (${t.order_id}) ${formatRupiah(t.amount)}`)
+                  .join('; ')}
+                {orphanTransactions.length > 6 ? `; dan ${orphanTransactions.length - 6} lainnya` : ''}.
+              </p>
+            </div>
+          </div>
+          {confirmOrphanCleanup ? (
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <span>Hapus permanen transaksi tersebut? Tindakan ini tercatat di log aktivitas.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onRemoveOrphanTransactions();
+                  setConfirmOrphanCleanup(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0B0C0F] font-bold"
+              >
+                Ya, hapus
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmOrphanCleanup(false)}
+                className="px-3 py-1.5 rounded-lg bg-[#111318] border border-[#292D35] text-[#9296A0]"
+              >
+                Batal
+              </button>
+            </div>
+          ) : (
+            <div className="pl-6">
+              <button
+                type="button"
+                onClick={() => setConfirmOrphanCleanup(true)}
+                className="px-3 py-1.5 rounded-lg bg-[#111318] hover:bg-[#252932] border border-amber-700/60 text-amber-200 font-semibold"
+              >
+                Bersihkan transaksi klien terhapus
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3. Sub-navigation tabs: Transactions vs Outstanding */}
       <div className="flex items-center gap-2 border-b border-[#292D35] pb-2">

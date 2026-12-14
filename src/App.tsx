@@ -518,6 +518,7 @@ export default function App() {
               clients={store.clients}
               selectedYear={store.selectedYear}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
+              onRemoveOrphanTransactions={store.removeOrphanTransactions}
             />
           )}
 

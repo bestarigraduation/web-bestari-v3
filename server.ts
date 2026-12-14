@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import 'dotenv/config';
+import { isTransactionOfClient } from './src/utils/transactions.ts';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -768,7 +769,7 @@ const PORT = Number(process.env.PORT) || 3000;
         buildCookieString(req, PORTAL_COOKIE_NAME, portalToken, 4 * 60 * 60)
       );
       const clientTransactions = state.transactions.filter(
-        t => t.client_id === matched.id || t.order_id === matched.order_id
+        t => isTransactionOfClient(t, matched)
       );
 
       res.json({

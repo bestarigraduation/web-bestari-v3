@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { isTransactionOfClient } from './transactions';
 import { AddOnItem, ClientBooking, Transaction } from '../types';
 import { formatDateIndoLong, formatRupiah } from './formatters';
 
@@ -242,7 +243,7 @@ export function generateInvoicePdfBlob(
 
   // Payment history section
   const clientTxs = transactions.filter(
-    t => (t.client_id === client.id || t.order_id === client.order_id) && t.status === 'verified'
+    t => isTransactionOfClient(t, client) && t.status === 'verified'
   );
 
   y += 38;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isTransactionOfClient } from '../../utils/transactions';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -215,7 +216,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   const clientTransactions = transactions.filter(
-    t => t.client_id === client.id || t.order_id === client.order_id
+    t => isTransactionOfClient(t, client)
   );
 
   const statusInfo = getStatusDetails(client.status);

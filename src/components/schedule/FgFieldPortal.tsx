@@ -37,6 +37,7 @@ import {
 } from '../../utils/fgMessages';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import {
+  fetchFgBoardByHash,
   fetchFgBoardByPin,
   submitFgUpdateToFirestore,
   type FgFieldAction,
@@ -50,6 +51,25 @@ interface FgFieldPortalProps {
 }
 
 const FG_NAME_STORAGE_KEY = 'bestari_fg_selected_name_v1';
+/** Hash kode akses tim (bukan kodenya) agar FG tidak perlu login ulang saat membuka link dari Calendar. */
+const FG_BOARD_STORAGE_KEY = 'bestari_fg_board_v1';
+
+function readStoredBoardHash(): string {
+  try {
+    return localStorage.getItem(FG_BOARD_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function storeBoardHash(hash: string | null) {
+  try {
+    if (hash) localStorage.setItem(FG_BOARD_STORAGE_KEY, hash);
+    else localStorage.removeItem(FG_BOARD_STORAGE_KEY);
+  } catch {
+    // abaikan
+  }
+}
 const ALL_FG = 'all';
 
 function isAssigned(name?: string): boolean {
@@ -124,26 +144,29 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
     if (Array.isArray(data.sessions)) setSessions(data.sessions as FgSessionItem[]);
   };
 
-  const loadSchedule = async (pinOverride?: string) => {
+  /** Muat jadwal; mengembalikan true bila data berhasil didapat dari salah satu sumber. */
+  const loadSchedule = async (pinOverride?: string, hashOverride?: string): Promise<boolean> => {
     setIsLoading(true);
     try {
       const pinToUse = (pinOverride ?? verifiedPin).trim();
+      const hashToUse = hashOverride ?? boardHash ?? readStoredBoardHash();
       const [apiRes, cloudBoard] = await Promise.all([
         fetch('/api/fg/schedule', { credentials: 'include' }).catch(() => null),
-        pinToUse ? fetchFgBoardByPin(pinToUse).catch(() => null) : Promise.resolve(null)
+        pinToUse
+          ? fetchFgBoardByPin(pinToUse).catch(() => null)
+          : hashToUse
+          ? fetchFgBoardByHash(hashToUse).catch(() => null)
+          : Promise.resolve(null)
       ]);
 
       if (cloudBoard) {
         setIsAuthed(true);
         setBoardHash(cloudBoard.boardHash);
+        storeBoardHash(cloudBoard.boardHash);
         applyBoard(cloudBoard);
-        return;
+        return true;
       }
-      if (apiRes && apiRes.status === 401) {
-        setIsAuthed(false);
-        return;
-      }
-      if (!apiRes || !apiRes.ok) return;
+      if (!apiRes || !apiRes.ok) return false;
       const data = (await apiRes.json()) as {
         ok?: boolean;
         photographers?: string[];
@@ -152,24 +175,31 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
       if (data.ok) {
         setIsAuthed(true);
         applyBoard(data);
+        return true;
       }
+      return false;
     } catch {
-      // Abaikan gangguan jaringan sesaat
+      return false;
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Saat portal dibuka (termasuk dari link Google Calendar): pakai akses yang tersimpan di perangkat.
+  // Bila tidak ada data yang bisa dimuat, tampilkan form kode akses (bukan halaman kosong).
   useEffect(() => {
-    fetch('/api/fg/session', { credentials: 'include' })
-      .then(res => (res.ok ? res.json() : null))
-      .then((data: { authenticated?: boolean } | null) => {
-        if (data?.authenticated) {
-          setIsAuthed(true);
-          void loadSchedule();
-        }
-      })
-      .catch(() => {});
+    const storedHash = readStoredBoardHash();
+    void (async () => {
+      const sessionRes = await fetch('/api/fg/session', { credentials: 'include' })
+        .then(res => (res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null))
+        .catch(() => null);
+      if (!storedHash && !sessionRes?.authenticated) return;
+      const ok = await loadSchedule(undefined, storedHash);
+      if (!ok) {
+        storeBoardHash(null);
+        setIsAuthed(false);
+      }
+    })();
   }, []);
 
   // Tautan dari Google Calendar (?client=...) langsung membuka detail klien tersebut
@@ -221,6 +251,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
         setIsAuthed(true);
         setVerifiedPin(cleanPin);
         setBoardHash(cloudBoard.boardHash);
+        storeBoardHash(cloudBoard.boardHash);
         applyBoard(cloudBoard);
         setPinInput('');
         return;
@@ -246,6 +277,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
     setIsAuthed(false);
     setVerifiedPin('');
     setBoardHash(null);
+    storeBoardHash(null);
     setSessions([]);
     setOpenClientId(null);
     await fetch('/api/fg/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
