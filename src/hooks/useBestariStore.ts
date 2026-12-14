@@ -411,6 +411,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   const syncRetryTimerRef = useRef<number | null>(null);
 
   const [isCloudAdminReady, setIsCloudAdminReady] = useState<boolean>(false);
+  /** Server menolak memberi kunci papan Portal FG: jadwal tidak terkirim ke Portal FG. */
+  const [fgBoardKeyMissing, setFgBoardKeyMissing] = useState<boolean>(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -592,6 +594,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           const boardHash = await getFgBoardHashFromServer();
           if (cancelled) return;
           fgBoardHashRef.current = boardHash;
+          setFgBoardKeyMissing(!boardHash);
 
           const { hasCloudData, partial } = await loadInitialSupabaseState(
             knownSupabaseRef.current,
@@ -620,6 +623,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
       if (!cancelled) {
         hasHydratedFromServerRef.current = true;
+        // Satu kali sinkron penuh setelah data dimuat (mis. memindahkan jadwal ke papan Portal FG yang benar)
+        if (isCloudAdminReady) window.setTimeout(() => setSyncRetryTick(t => t + 1), 2000);
         // Peringatkan sejak awal jika admin belum login Google (data belum masuk Supabase)
         if (!isCloudAdminReady) setSyncStatus('local_only');
       }
@@ -856,13 +861,14 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const timer = window.setTimeout(() => {
       const serverPromise = pushStateToServer(snapshot);
       const cloudPromise: Promise<void> = isCloudAdminReady
-        ? fgBoardHashRef.current
-          ? syncSnapshotToSupabase(
-              snapshot,
-              knownSupabaseRef.current,
-              fgBoardHashRef.current
-            )
-          : Promise.reject(new Error('Papan FG belum siap, mencoba lagi...'))
+        ? (async () => {
+            // Kunci papan FG belum didapat: coba lagi; data lain tetap disimpan walau papan FG belum siap
+            if (!fgBoardHashRef.current) {
+              fgBoardHashRef.current = await getFgBoardHashFromServer();
+              setFgBoardKeyMissing(!fgBoardHashRef.current);
+            }
+            await syncSnapshotToSupabase(snapshot, knownSupabaseRef.current, fgBoardHashRef.current);
+          })()
         : Promise.resolve();
 
       void Promise.allSettled([serverPromise, cloudPromise]).then(([, cloud]) => {
@@ -2506,6 +2512,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     photographerProfiles,
     updatePhotographerProfile,
     fgAutomationStatus,
+    fgBoardKeyMissing,
     runFgAutomationNow,
     markRawCompleteManually,
     messageTemplates,

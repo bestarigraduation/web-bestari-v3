@@ -219,19 +219,29 @@ export async function signInAdminWithGoogleSupabase(): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Kunci papan Portal FG (hash kode akses tim yang diatur di server).
+ * Mengembalikan '' bila server menolak: jangan pernah menebak kode bawaan, karena data jadwal
+ * akan masuk ke papan yang tidak dibuka FG (Portal FG tampak kosong).
+ */
 export async function getFgBoardHashFromServer(): Promise<string> {
   try {
-    const res = await fetch('/api/fg/board-key', { credentials: 'include' });
+    const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+    const accessToken = data.session?.access_token;
+    const res = await fetch('/api/fg/board-key', {
+      credentials: 'include',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined
+    });
     if (res.ok) {
-      const data = (await res.json()) as { boardHash?: string };
-      if (data.boardHash && /^[a-f0-9]{64}$/.test(data.boardHash)) {
-        return data.boardHash;
+      const body = (await res.json()) as { boardHash?: string };
+      if (body.boardHash && /^[a-f0-9]{64}$/.test(body.boardHash)) {
+        return body.boardHash;
       }
     }
   } catch {
-    // Fallback
+    // jaringan bermasalah: dicoba lagi pada sinkronisasi berikutnya
   }
-  return sha256Hex('fg:BestariFG2027');
+  return '';
 }
 
 function buildPortalCardPayload(
@@ -482,7 +492,7 @@ export async function syncSnapshotToSupabase(
         }
       }
 
-      if (c.status !== 'cancelled') {
+      if (c.status !== 'cancelled' && fgBoardHash) {
         fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash, snapshot.addons));
       }
     }
@@ -492,7 +502,10 @@ export async function syncSnapshotToSupabase(
     await Promise.all([
       upsertAndPruneTable('clients', 'id', cleanClients as unknown as Record<string, unknown>[], known.clients),
       upsertAndPruneTable('portal_cards', 'card_hash', portalCardsList as unknown as Record<string, unknown>[], known.portalCards),
-      upsertAndPruneTable('fg_sessions', 'id', fgSessionsList as unknown as Record<string, unknown>[], known.fgSessions),
+      // Tanpa kunci papan yang valid, jadwal FG tidak dikirim (data lama di Portal FG dibiarkan apa adanya)
+      fgBoardHash
+        ? upsertAndPruneTable('fg_sessions', 'id', fgSessionsList as unknown as Record<string, unknown>[], known.fgSessions)
+        : Promise.resolve(),
       upsertAndPruneTable(
         'booking_requests',
         'id',
@@ -583,10 +596,11 @@ export async function syncSnapshotToSupabase(
       updated_at: new Date().toISOString()
     });
     const fgBoardSig = JSON.stringify({
+      board_hash: fgBoardHash,
       selected_year: fgBoardRow.selected_year,
       photographers: fgBoardRow.photographers
     });
-    if (known.fgBoardSig !== fgBoardSig) {
+    if (fgBoardHash && known.fgBoardSig !== fgBoardSig) {
       known.fgBoardSig = fgBoardSig;
       const { error } = await supabase.from('fg_boards').upsert(fgBoardRow, { onConflict: 'board_hash' });
       if (error) throw new Error(`[fg_boards] ${error.message}`);
@@ -633,7 +647,9 @@ export async function loadInitialSupabaseState(
     supabase.from('notifications').select('*'),
     supabase.from('studio_settings').select('*').eq('id', 'studio').maybeSingle(),
     supabase.from('portal_cards').select('*'),
-    supabase.from('fg_sessions').select('*').eq('board_hash', fgBoardHash)
+    fgBoardHash
+      ? supabase.from('fg_sessions').select('*').eq('board_hash', fgBoardHash)
+      : Promise.resolve({ data: [] as FgSessionCardDoc[] })
   ]);
 
   const clients = (clientsRes.data || []) as ClientBooking[];

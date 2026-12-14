@@ -21,6 +21,8 @@ export interface FgAutomationStatusView {
   authExpired: boolean;
   calendarScopeMissing: boolean;
   calendarError: string | null;
+  /** Server menolak memberi kunci papan Portal FG. */
+  boardKeyMissing?: boolean;
 }
 
 interface PhotographerTeamPanelProps {
@@ -199,6 +201,15 @@ export const PhotographerTeamPanel: React.FC<PhotographerTeamPanelProps> = ({
           </div>
         </div>
 
+        {automationStatus.boardKeyMissing && (
+          <div className="p-3 bg-rose-950/40 border border-rose-700/50 rounded-xl text-rose-200 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+            <span>
+              Jadwal belum terkirim ke Portal FG karena server tidak mengenali sesi admin. Klik tombol keluar
+              (logout) di web admin, lalu login lagi dengan Google admin.
+            </span>
+          </div>
+        )}
         {!isDriveConnected && (
           <div className="p-3 bg-amber-950/40 border border-amber-700/50 rounded-xl text-amber-200 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />

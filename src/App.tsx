@@ -537,7 +537,7 @@ export default function App() {
               addons={store.addons}
               photographers={store.photographers}
               photographerProfiles={store.photographerProfiles}
-              fgAutomationStatus={store.fgAutomationStatus}
+              fgAutomationStatus={{ ...store.fgAutomationStatus, boardKeyMissing: store.fgBoardKeyMissing }}
               messageTemplates={store.messageTemplates}
               driveConfig={store.driveConfig}
               isDriveConnected={store.isDriveConnected}

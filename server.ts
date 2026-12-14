@@ -75,6 +75,24 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   return certs;
 }
 
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+/** Verifikasi token login Supabase (Google) milik admin langsung ke Supabase Auth. */
+async function verifySupabaseAdminAccessToken(accessToken: string): Promise<boolean> {
+  if (!accessToken || !SUPABASE_URL || !SUPABASE_ANON_KEY) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` }
+    });
+    if (!res.ok) return false;
+    const user = (await res.json()) as { email?: string };
+    return (user.email || '').trim().toLowerCase() === ADMIN_GOOGLE_EMAIL;
+  } catch {
+    return false;
+  }
+}
+
 async function verifyFirebaseAdminIdToken(
   idToken: string
 ): Promise<{ uid: string; email: string } | null> {
@@ -440,7 +458,14 @@ const PORT = Number(process.env.PORT) || 3000;
     res.json({ ok: true, operator: { id: 'ADM-001', name: 'Bestari Admin', role: 'Admin' } });
   });
 
-  app.get('/api/fg/board-key', requireAdminSession, (_req, res) => {
+  // Kunci papan FG: boleh dengan sesi admin server (cookie) ATAU login Google admin di Supabase
+  app.get('/api/fg/board-key', async (req, res) => {
+    const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const allowed = Boolean(getAuthenticatedAdmin(req)) || (await verifySupabaseAdminAccessToken(bearer));
+    if (!allowed) {
+      res.status(401).json({ ok: false, error: 'Sesi admin tidak valid atau sudah berakhir.' });
+      return;
+    }
     const boardHash = crypto
       .createHash('sha256')
       .update(`fg:${FG_ACCESS_PIN}`)
