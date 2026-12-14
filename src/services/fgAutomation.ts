@@ -120,6 +120,18 @@ export interface AutomationContext {
   today: string;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function htmlLink(url: string, label: string): string {
+  return `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+}
+
 export function buildSessionEventBody(
   c: ClientBooking,
   email: string,
@@ -127,30 +139,36 @@ export function buildSessionEventBody(
 ): CalendarEventBody {
   const fgName = c.photographer?.trim() || 'Tim FG';
   const waLink = buildFgClientWaLink(c, fgName);
+  const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
   const addonsText = addonNames(c, ctx.addons).join(', ') || '-';
+  const notesHtml = escapeHtml(c.notes?.trim() || '-').replace(/\r?\n/g, '<br>');
   const lines = [
     'SESI FOTO WISUDA · BESTARI GRADUATION',
     '',
-    `Klien : ${c.client_name || '-'}`,
-    `WhatsApp : ${c.phone || '-'}`,
-    `Instagram : ${c.instagram || '-'}`,
-    `Kampus : ${c.campus || '-'}`,
-    `Lokasi / spot : ${c.photo_location || '-'}`,
-    `Hari, tanggal : ${formatDayDateIndoLong(c.photo_date)}`,
-    `Jam : ${formatSessionTimeLabel(c.session_time)}`,
-    `Paket : ${c.package_name || '-'} (kuota ${c.edit_quota || 0} edit)`,
-    `Add-on : ${addonsText}`,
-    `Catatan konsep : ${c.notes?.trim() || '-'}`,
-    `Order ID : ${c.order_id}`,
+    `Klien : ${escapeHtml(c.client_name || '-')}`,
+    `WhatsApp : ${escapeHtml(c.phone || '-')}`,
+    `Instagram : ${escapeHtml(c.instagram || '-')}`,
+    `Kampus : ${escapeHtml(c.campus || '-')}`,
+    `Lokasi / spot : ${escapeHtml(c.photo_location || '-')}`,
+    `Hari, tanggal : ${escapeHtml(formatDayDateIndoLong(c.photo_date))}`,
+    `Jam : ${escapeHtml(formatSessionTimeLabel(c.session_time))}`,
+    `Paket : ${escapeHtml(c.package_name || '-')} (kuota ${c.edit_quota || 0} edit)`,
+    `Add-on : ${escapeHtml(addonsText)}`,
+    `Catatan konsep : ${notesHtml}`,
+    `Order ID : ${escapeHtml(c.order_id)}`,
     '',
     '💬 Hubungi klien H-1 (sekali klik, pesan sudah terisi):',
-    waLink || '(nomor WhatsApp klien belum ada)',
+    waLink
+      ? htmlLink(waLink, `Chat WhatsApp ${c.client_name || 'Klien'} (H-1)`)
+      : '(nomor WhatsApp klien belum ada)',
     '',
     '📁 Folder utama klien (JPG ke subfolder JPG, RAW pilihan ke subfolder RAW):',
-    c.drive_folder_url || '(folder Drive belum dibuat, hubungi admin)',
+    c.drive_folder_url
+      ? htmlLink(c.drive_folder_url, 'Buka Folder Google Drive Klien')
+      : '(folder Drive belum dibuat, hubungi admin)',
     '',
     '🔗 Detail & tombol status di Portal Tim FG:',
-    buildFgPortalUrl(ctx.origin, c.id),
+    htmlLink(portalUrl, 'Buka Portal Tim FG'),
     '',
     'Setelah semua JPG terunggah, tekan "JPG Selesai Diunggah" di Portal Tim FG.'
   ];
@@ -160,7 +178,7 @@ export function buildSessionEventBody(
   return {
     summary: `📸 Sesi Foto: ${c.client_name} · ${c.campus || '-'}`,
     location: [c.photo_location, c.campus].filter(Boolean).join(', '),
-    description: lines.join('\n'),
+    description: lines.join('<br>'),
     start: range ? { dateTime: range.start, timeZone: STUDIO_TIME_ZONE } : { date },
     end: range ? { dateTime: range.end, timeZone: STUDIO_TIME_ZONE } : { date: addDaysIso(date, 1) },
     attendees: [{ email }],
@@ -182,27 +200,31 @@ export function buildRawEventBody(
   const expected = raw?.expected || codes.length;
   const remainingText =
     raw && raw.found > 0 ? `kurang ${missing.length} dari ${expected}` : `${expected} file`;
+  const rawFolderUrl = c.drive_raw_folder_url || c.drive_folder_url;
+  const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
   const lines = [
     'TUGAS UPLOAD RAW PILIHAN KLIEN · BESTARI GRADUATION',
     '',
-    `Klien : ${c.client_name} (${c.campus || '-'})`,
-    `Klien setor list : ${c.selection_submitted_at || '-'}`,
+    `Klien : ${escapeHtml(c.client_name)} (${escapeHtml(c.campus || '-')})`,
+    `Klien setor list : ${escapeHtml(c.selection_submitted_at || '-')}`,
     `Progres : ${raw ? `${raw.found}/${expected} file terdeteksi` : `0/${expected} file`}`,
     '',
     `Kode foto yang ${raw && raw.found > 0 ? 'belum ada' : 'perlu diunggah'}:`,
-    missing.join(', ') || '-',
+    escapeHtml(missing.join(', ') || '-'),
     '',
     '📁 Upload ke subfolder RAW:',
-    c.drive_raw_folder_url || c.drive_folder_url || '(folder belum tersedia, hubungi admin)',
+    rawFolderUrl
+      ? htmlLink(rawFolderUrl, 'Buka Subfolder RAW di Google Drive')
+      : '(folder belum tersedia, hubungi admin)',
     '',
     '🔗 Portal Tim FG:',
-    buildFgPortalUrl(ctx.origin, c.id),
+    htmlLink(portalUrl, 'Buka Portal Tim FG'),
     '',
     'Nama file jangan diubah. Acara ini pindah ke hari ini setiap hari dan hilang otomatis setelah semua RAW terdeteksi.'
   ];
   return {
     summary: `⏳ Upload RAW: ${c.client_name} · ${remainingText}`,
-    description: lines.join('\n'),
+    description: lines.join('<br>'),
     start: { date: ctx.today },
     end: { date: addDaysIso(ctx.today, 1) },
     attendees: [{ email }],
@@ -212,7 +234,6 @@ export function buildRawEventBody(
     guestsCanInviteOthers: false
   };
 }
-
 export interface ClientAutomationResult {
   clientId: string;
   workflowPatch?: Partial<FgWorkflowState>;
