@@ -440,44 +440,33 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
     return `H-${diff}`;
   };
 
-  // Monthly booking trend: 6 consecutive months ending at the latest month with bookings (prefers months up to today)
+  // Full 12-month photo session trend (Jan-Des) for selectedYear based strictly on photo_date
   const bookingTrend = useMemo(() => {
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-    const counts = new Map<number, number>();
-    yearClients.forEach(c => {
-      const src = String(c.booking_date || c.created_at || c.photo_date || '');
-      const y = Number(src.slice(0, 4));
-      const m = Number(src.slice(5, 7)) - 1;
-      if (Number.isFinite(y) && m >= 0 && m < 12) {
-        const key = y * 12 + m;
-        counts.set(key, (counts.get(key) || 0) + 1);
+    const counts = new Array(12).fill(0) as number[];
+    clients.forEach(c => {
+      if (c.status === 'cancelled') return;
+      const src = String(c.photo_date || '').trim();
+      const match = /^(\d{4})-(\d{2})-\d{2}/.exec(src);
+      if (!match) return;
+      const y = Number(match[1]);
+      const m = Number(match[2]) - 1;
+      if (y === selectedYear && m >= 0 && m < 12) {
+        counts[m] += 1;
       }
     });
-    const now = new Date();
-    const nowKey = now.getFullYear() * 12 + now.getMonth();
-    const allKeys = Array.from(counts.keys());
-    const pastKeys = allKeys.filter(k => k <= nowKey);
-    const endKey = pastKeys.length
-      ? Math.max(...pastKeys)
-      : allKeys.length
-      ? Math.max(...allKeys)
-      : nowKey;
-    const points = [];
-    for (let k = endKey - 5; k <= endKey; k++) {
-      points.push({ label: monthNames[((k % 12) + 12) % 12], value: counts.get(k) || 0 });
-    }
-    return points;
-  }, [yearClients]);
+    return monthNames.map((label, idx) => ({ label, value: counts[idx] }));
+  }, [clients, selectedYear]);
 
   const trendChart = useMemo(() => {
-    const width = 340;
-    const top = 18;
+    const width = 360;
+    const top = 20;
     const bottom = 96;
     const n = bookingTrend.length;
     const maxVal = Math.max(1, ...bookingTrend.map(p => p.value));
-    const step = n > 1 ? (width - 40) / (n - 1) : 0;
+    const step = n > 1 ? (width - 32) / (n - 1) : 0;
     const coords = bookingTrend.map((p, i) => ({
-      x: 20 + i * step,
+      x: 16 + i * step,
       y: bottom - (p.value / maxVal) * (bottom - top),
       ...p
     }));
@@ -590,7 +579,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-[10px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#9FA5B5]">
-                  Tren Booking {selectedYear}
+                  Tren Sesi Foto {selectedYear}
                 </h2>
                 <div className="mt-1.5 flex items-baseline gap-2">
                   <span className="font-figure-inter text-[24px] sm:text-[30px] font-bold leading-none text-[#F6F1E6]">
@@ -618,50 +607,58 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               aria-label="Buka Main Database dari grafik tren booking"
               className="block w-full cursor-pointer"
             >
-              <svg viewBox="0 0 340 120" className="block w-full h-auto">
+              <svg viewBox="0 0 360 120" className="block w-full h-auto">
                 <defs>
                   <linearGradient id="bestariTrendArea" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#D9B878" stopOpacity="0.34" />
                     <stop offset="100%" stopColor="#D9B878" stopOpacity="0" />
                   </linearGradient>
                 </defs>
-                <line x1="12" y1="96" x2="328" y2="96" stroke="rgba(255,255,255,0.07)" />
+                <line x1="8" y1="96" x2="352" y2="96" stroke="rgba(255,255,255,0.07)" />
                 {trendChart.coords.map((c, i) => (
                   <rect
                     key={`bar-${c.label}`}
-                    x={c.x - 9}
+                    x={c.x - 6}
                     y={c.y}
-                    width="18"
+                    width="12"
                     height={Math.max(2, trendChart.bottom - c.y)}
-                    rx="4"
-                    fill={i === trendChart.peakIndex ? 'rgba(217,184,120,0.46)' : 'rgba(217,184,120,0.18)'}
+                    rx="3"
+                    fill={
+                      c.value > 0 && i === trendChart.peakIndex
+                        ? 'rgba(217,184,120,0.48)'
+                        : c.value > 0
+                        ? 'rgba(217,184,120,0.22)'
+                        : 'rgba(217,184,120,0.06)'
+                    }
                   />
                 ))}
                 {trendChart.area && <path d={trendChart.area} fill="url(#bestariTrendArea)" />}
                 {trendChart.line && (
-                  <path d={trendChart.line} fill="none" stroke="#E2C185" strokeWidth="2.5" strokeLinecap="round" />
+                  <path d={trendChart.line} fill="none" stroke="#E2C185" strokeWidth="2.2" strokeLinecap="round" />
                 )}
-                {trendChart.coords[trendChart.peakIndex] && (
-                  <>
-                    <circle
-                      cx={trendChart.coords[trendChart.peakIndex].x}
-                      cy={trendChart.coords[trendChart.peakIndex].y}
-                      r="5.5"
-                      fill="#EBCF98"
-                      stroke="#0B0D12"
-                      strokeWidth="2"
-                    />
-                    <text
-                      x={trendChart.coords[trendChart.peakIndex].x}
-                      y={Math.max(10, trendChart.coords[trendChart.peakIndex].y - 9)}
-                      textAnchor="middle"
-                      fill="#EBCF98"
-                      fontSize="10.5"
-                      fontWeight="700"
-                    >
-                      {trendChart.coords[trendChart.peakIndex].value}
-                    </text>
-                  </>
+                {trendChart.coords.map((c, i) =>
+                  c.value > 0 ? (
+                    <g key={`pt-${c.label}`}>
+                      <circle
+                        cx={c.x}
+                        cy={c.y}
+                        r={i === trendChart.peakIndex ? 4.5 : 3}
+                        fill="#EBCF98"
+                        stroke="#0B0D12"
+                        strokeWidth="1.6"
+                      />
+                      <text
+                        x={c.x}
+                        y={Math.max(10, c.y - 8)}
+                        textAnchor="middle"
+                        fill={i === trendChart.peakIndex ? '#EBCF98' : '#C4C9D6'}
+                        fontSize="9.5"
+                        fontWeight={i === trendChart.peakIndex ? 700 : 600}
+                      >
+                        {c.value}
+                      </text>
+                    </g>
+                  ) : null
                 )}
                 {trendChart.coords.map((c, i) => (
                   <text
@@ -669,9 +666,9 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                     x={c.x}
                     y="114"
                     textAnchor="middle"
-                    fill={i === trendChart.coords.length - 1 ? '#E2C185' : '#8C93A4'}
-                    fontSize="11"
-                    fontWeight={i === trendChart.coords.length - 1 ? 700 : 400}
+                    fill={c.value > 0 && i === trendChart.peakIndex ? '#E2C185' : c.value > 0 ? '#C4C9D6' : '#7E8596'}
+                    fontSize="9.5"
+                    fontWeight={c.value > 0 && i === trendChart.peakIndex ? 700 : 400}
                   >
                     {c.label}
                   </text>

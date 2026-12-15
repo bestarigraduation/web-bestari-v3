@@ -270,13 +270,19 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }));
   });
 
+  const stripSeedNotifications = useCallback((list: SystemNotification[]) => {
+    const seedIds = new Set(INITIAL_NOTIFICATIONS.map(n => n.id));
+    return list.filter(n => !seedIds.has(n.id));
+  }, []);
+
   const [notifications, setNotifications] = useState<SystemNotification[]>(() => {
     if (supabase) return [];
     const loaded = safeStorageParse<SystemNotification[]>(
       STORAGE_KEYS.NOTIFICATIONS,
-      INITIAL_NOTIFICATIONS
+      []
     );
-    return Array.isArray(loaded) ? loaded : INITIAL_NOTIFICATIONS;
+    const seedIds = new Set(INITIAL_NOTIFICATIONS.map(n => n.id));
+    return Array.isArray(loaded) ? loaded.filter(n => !seedIds.has(n.id)) : [];
   });
 
   const [photographers, setPhotographers] = useState<string[]>(() => {
@@ -472,7 +478,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     if (Array.isArray(s.packages) && s.packages.length > 0) setPackages(s.packages);
     if (Array.isArray(s.addons)) setAddons(s.addons);
     if (Array.isArray(s.logs)) setLogs(s.logs);
-    if (Array.isArray(s.notifications)) setNotifications(s.notifications);
+    if (Array.isArray(s.notifications)) setNotifications(stripSeedNotifications(s.notifications));
     if (typeof s.selectedYear === 'number') setSelectedYear(s.selectedYear);
     if (Array.isArray(s.photographers) && s.photographers.length > 0) {
       setPhotographers(s.photographers);
@@ -2227,6 +2233,14 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
   };
 
+  const deleteNotification = (notifId: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== notifId));
+  };
+
+  const clearAllNotifications = () => {
+    setNotifications([]);
+  };
+
   // 6. Settings CRUD: Photographers, Packages, Message Templates
   const addPhotographer = (name: string, profile?: PhotographerProfile): boolean => {
     const cleaned = name.trim();
@@ -2531,6 +2545,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     getClientDrivePathPreview: buildClientDrivePathParts,
     markNotificationRead,
     markAllNotificationsRead,
+    deleteNotification,
+    clearAllNotifications,
     confirmBookingRequest,
     updateClient,
     deleteClient,
