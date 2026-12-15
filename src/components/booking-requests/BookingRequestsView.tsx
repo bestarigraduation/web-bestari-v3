@@ -195,13 +195,13 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#171A20] border border-[#292D35] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Inbox className="w-5 h-5 text-[#C5A572]" />
-            <h2 className="text-base font-bold text-[#F2F1ED]">
+            <Inbox className="w-5 h-5 text-[#C5A572] shrink-0" />
+            <h2 className="text-sm sm:text-base font-bold text-[#F2F1ED]">
               Antrean Booking Requests ({requests.length})
             </h2>
           </div>
@@ -210,47 +210,52 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <GoogleDriveButton
-            isConnected={isDriveConnected}
-            userEmail={driveUserEmail}
-            isConnecting={isConnectingDrive}
-            onSignIn={() => {
-              void onDriveSignIn();
-            }}
-            onSignOut={onDriveSignOut}
-            compact
-          />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="hidden sm:block">
+            <GoogleDriveButton
+              isConnected={isDriveConnected}
+              userEmail={driveUserEmail}
+              isConnecting={isConnectingDrive}
+              onSignIn={() => {
+                void onDriveSignIn();
+              }}
+              onSignOut={onDriveSignOut}
+              compact
+            />
+          </div>
 
-          <button
-            type="button"
-            onClick={async () => {
-              const url = `${window.location.origin}?book=1`;
-              try {
-                await navigator.clipboard.writeText(url);
-              } catch {
-                // Ignore clipboard denial
-              }
-              setCopiedPublicFormUrl(true);
-              setTimeout(() => setCopiedPublicFormUrl(false), 2500);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#D8C49D] bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] rounded-xl transition-all shrink-0"
-          >
-            {copiedPublicFormUrl ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <Copy className="w-3.5 h-3.5 text-[#C5A572]" />
-            )}
-            <span>{copiedPublicFormUrl ? 'Link Form Disalin!' : 'Salin Link Form Publik'}</span>
-          </button>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const url = `${window.location.origin}?book=1`;
+                try {
+                  await navigator.clipboard.writeText(url);
+                } catch {
+                  // Ignore clipboard denial
+                }
+                setCopiedPublicFormUrl(true);
+                setTimeout(() => setCopiedPublicFormUrl(false), 2500);
+              }}
+              className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 text-xs font-semibold text-[#D8C49D] bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] rounded-xl transition-all shrink-0"
+            >
+              {copiedPublicFormUrl ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[#C5A572] shrink-0" />
+              )}
+              <span className="truncate">{copiedPublicFormUrl ? 'Tersalin!' : 'Link Form'}</span>
+            </button>
 
-          <button
-            onClick={onOpenNewBookingModal}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Isi Form Reservasi Baru</span>
-          </button>
+            <button
+              type="button"
+              onClick={onOpenNewBookingModal}
+              className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 text-xs font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Booking Baru</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -263,17 +268,17 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
 
       {/* Requests List */}
       {filteredRequests.length === 0 ? (
-        <div className="p-12 text-center bg-[#171A20] border border-[#292D35] rounded-2xl space-y-3">
+        <div className="p-8 sm:p-12 text-center bg-[#171A20] border border-[#292D35] rounded-2xl space-y-3">
           <CheckCircle2 className="w-8 h-8 text-[#C5A572] mx-auto opacity-70" />
           <h3 className="text-sm font-bold text-[#F2F1ED]">
             Tidak ada antrean request pending.
           </h3>
-          <p className="text-xs text-[#666B76] max-w-md mx-auto">
+          <p className="text-xs text-[#9296A0] max-w-md mx-auto">
             Semua calon wisudawan telah dikonfirmasi menjadi booking resmi di Main Database.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           {filteredRequests.map(req => {
             const waTemplate = renderMessageTemplate(messageTemplates.dp_followup, {
               client_name: req.client_name,
@@ -286,11 +291,11 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
             return (
               <div
                 key={req.id}
-                className="bg-[#171A20] border border-[#292D35] rounded-2xl p-5 flex flex-col justify-between hover:border-[#C5A572]/40 transition-colors space-y-4"
+                className="bg-[#171A20] border border-[#292D35] rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-[#C5A572]/40 transition-colors space-y-4"
               >
                 {/* Header & Badges */}
                 <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
                     <span className="text-[11px] font-mono uppercase font-bold text-[#C5A572] bg-[#C5A572]/15 px-2 py-0.5 rounded border border-[#C5A572]/30">
                       Wilayah {req.region}
                     </span>
@@ -302,7 +307,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
 
                   <h3 className="text-sm font-bold text-[#F2F1ED]">{req.client_name}</h3>
                   <div className="text-xs text-[#9296A0] space-y-1">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <p className="font-medium text-[#D8C49D]">
                         {req.package_name}
                         {req.session_total && req.session_total > 1 && (
@@ -311,7 +316,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                           </span>
                         )}
                       </p>
-                      <span className="font-mono font-bold text-[#C5A572]">
+                      <span className="font-mono font-bold text-[#C5A572] shrink-0">
                         {formatRupiah(req.total_price || req.package_price)}
                       </span>
                     </div>
@@ -322,23 +327,23 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                       </p>
                     )}
                     {req.photo_date && (
-                      <p className="font-mono text-[11px] text-[#666B76]">
+                      <p className="font-mono text-[11px] text-[#9296A0]">
                         Rencana Foto: {formatDateIndo(req.photo_date)} ({req.session_time || 'Jam fleksibel'})
                       </p>
                     )}
                   </div>
 
                   {req.notes && (
-                    <p className="text-xs text-[#666B76] italic bg-[#1D2027] p-2 rounded-lg border border-[#292D35]/50">
+                    <p className="text-xs text-[#9296A0] italic bg-[#1D2027] p-2.5 rounded-lg border border-[#292D35]/50">
                       "{req.notes}"
                     </p>
                   )}
                 </div>
 
                 {/* WhatsApp & DP Verification Flow (Section 8.2) */}
-                <div className="space-y-2 pt-2 border-t border-[#292D35]">
+                <div className="space-y-2.5 pt-2.5 border-t border-[#292D35]">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#666B76]">Status DP Rp100.000:</span>
+                    <span className="text-[#9296A0]">Status DP Rp100.000:</span>
                     <span className="font-bold text-amber-400">Menunggu Verifikasi</span>
                   </div>
 
@@ -348,19 +353,20 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                       href={waLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="py-2 px-3 text-xs font-medium text-emerald-300 bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-800/40 rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                      className="min-h-[44px] sm:min-h-0 py-2 px-2.5 sm:px-3 text-xs font-medium text-emerald-300 bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-800/40 rounded-xl transition-colors flex items-center justify-center gap-1.5"
                     >
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>WhatsApp Klien</span>
+                      <Phone className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">WhatsApp</span>
                     </a>
 
                     {/* 2. Konfirmasi & Buat Booking Button (Section 8.2 step 6) */}
                     <button
+                      type="button"
                       onClick={() => handleConfirmAndCreateBooking(req)}
-                      className="py-2 px-3 text-xs font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                      className="min-h-[44px] sm:min-h-0 py-2 px-2.5 sm:px-3 text-xs font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Konfirmasi Booking</span>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Konfirmasi</span>
                     </button>
                   </div>
                 </div>

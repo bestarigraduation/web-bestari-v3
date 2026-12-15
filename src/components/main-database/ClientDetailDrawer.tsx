@@ -355,7 +355,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   return (
     <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[520px] lg:w-[560px] bg-[#111318] border-l border-[#292D35] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
       {/* Header */}
-      <div className="p-5 border-b border-[#292D35] bg-[#101216] flex items-center justify-between gap-3">
+      <div className="px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:p-5 border-b border-[#292D35] bg-[#101216] flex items-center justify-between gap-2.5 sm:gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-bold font-mono text-[#C5A572] bg-[#C5A572]/15 px-2 py-0.5 rounded border border-[#C5A572]/30">
@@ -374,7 +374,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
           <button
             type="button"
             onClick={() => setIsEditingClient(!isEditingClient)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 ${
+            className={`min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 ${
               isEditingClient
                 ? 'bg-[#C5A572] text-[#0B0C0F] border-[#C5A572]'
                 : 'bg-[#171A20] text-[#D8C49D] hover:bg-[#1D2027] border-[#C5A572]/40'
@@ -385,8 +385,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20] rounded-xl transition-colors"
+            className="w-11 h-11 sm:w-auto sm:h-auto flex items-center justify-center p-2 text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20] rounded-xl transition-colors"
             aria-label="Tutup Panel"
           >
             <X className="w-5 h-5" />
@@ -395,7 +396,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-5 space-y-5">
         {/* ================================================================
             ADMIN EDIT CLIENT DATA FORM (Poin 4)
            ================================================================ */}

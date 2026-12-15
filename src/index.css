@@ -27,17 +27,12 @@
   }
 }
 
-/* Dramatic cinematic obsidian canvas with moody studio key-light, slate depth & subtle vignette */
+/* Clean matte obsidian canvas with a single subtle warm champagne studio key-light at the top */
 .bestari-canvas-bg {
-  background-color: #050608;
+  background-color: #080A0F;
   background-image:
-    radial-gradient(ellipse 85% 65% at 50% 45%, transparent 45%, rgba(2, 3, 5, 0.85) 100%),
-    radial-gradient(780px circle at 14% 8%, rgba(197, 165, 114, 0.14), transparent 58%),
-    radial-gradient(720px circle at 88% 14%, rgba(66, 94, 152, 0.13), transparent 58%),
-    radial-gradient(640px circle at 62% 92%, rgba(197, 165, 114, 0.09), transparent 62%),
-    radial-gradient(rgba(216, 196, 157, 0.045) 1px, transparent 1px),
-    linear-gradient(155deg, #0E1118 0%, #06070B 48%, #0C0A10 100%);
-  background-size: auto, auto, auto, auto, 30px 30px, auto;
+    radial-gradient(ellipse 75% 42% at 50% -6%, rgba(197, 165, 114, 0.11), transparent 70%),
+    linear-gradient(180deg, #0B0D14 0%, #080A0F 48%, #07090D 100%);
   background-attachment: fixed;
 }
 
@@ -129,25 +124,15 @@
   mix-blend-mode: screen;
   opacity: 0.8;
 }
-/* Latar: aurora berwarna yang bergeser pelan, bukan hitam polos */
+/* Admin area: matikan bokeh global dan aurora bergerak agar latar bersih & fokus ke data */
 .bestari-canvas-bg { isolation: isolate; }
-.bestari-canvas-bg::before {
-  content: '';
-  position: fixed;
-  inset: -20%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(40% 35% at 20% 25%, rgba(197, 165, 114, 0.13), transparent 70%),
-    radial-gradient(38% 34% at 82% 18%, rgba(88, 120, 210, 0.13), transparent 70%),
-    radial-gradient(42% 36% at 70% 85%, rgba(168, 92, 150, 0.1), transparent 70%),
-    radial-gradient(34% 30% at 12% 88%, rgba(60, 160, 150, 0.09), transparent 70%);
-  animation: auroraShift 28s ease-in-out infinite alternate;
-}
-@keyframes auroraShift {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(3%, -2%, 0) scale(1.08); }
-  100% { transform: translate3d(-3%, 3%, 0) scale(1.03); }
+.admin-calm .fx-layer { display: none; }
+
+/* Butiran api versi lebih kecil & lembut khusus di dalam Hero Card Command Center */
+.hero-embers-subtle .hero-dust {
+  max-width: 4px;
+  max-height: 4px;
+  box-shadow: 0 0 12px 3px rgba(216, 184, 132, 0.45);
 }
 
 /* Kartu: sorotan emas mengikuti kursor + tepi menyala saat disentuh */
@@ -379,3 +364,71 @@ body::after {
 .page-enter > * > [class*='rounded-2xl'][class*='border'] {
   box-shadow: inset 0 1px 0 rgba(227, 197, 139, 0.12);
 }
+
+/* Clearday-adapted dark surface & typography utilities */
+.font-display-figtree {
+  font-family: 'Figtree', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  text-wrap: balance;
+}
+
+.font-ui-inter {
+  font-family: 'Inter', 'DM Sans', system-ui, -apple-system, sans-serif;
+}
+
+.font-figure-inter {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.cd-tray {
+  background: rgba(15, 18, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 20px;
+  padding: 4px;
+}
+
+.cd-card {
+  background: #141822;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 16px;
+}
+
+@media (min-width: 640px) {
+  .cd-tray {
+    border-radius: 24px;
+    padding: 6px;
+  }
+
+  .cd-card {
+    border-radius: 18px;
+  }
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+/* Prevent iOS Safari auto-zoom on focus across all Admin tabs, settings, and modals */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+.cd-card-wash {
+  background:
+    linear-gradient(180deg, rgba(20, 24, 34, 0.98) 45%, rgba(197, 165, 114, 0.07) 100%),
+    #141822;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+

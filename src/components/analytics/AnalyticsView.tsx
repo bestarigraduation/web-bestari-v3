@@ -246,13 +246,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto">
       {/* 1. Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#171A20] border border-[#292D35] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#C5A572]" />
-            <h2 className="text-base font-bold text-[#F2F1ED]">
+            <BarChart3 className="w-5 h-5 text-[#C5A572] shrink-0" />
+            <h2 className="text-sm sm:text-base font-bold text-[#F2F1ED]">
               Business Analytics &amp; Production Performance
             </h2>
           </div>
@@ -262,9 +262,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={handleGenerateAiInsights}
           disabled={isGeneratingAi}
-          className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] to-[#D8C49D] hover:from-[#D8C49D] hover:to-[#C5A572] rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 shrink-0"
+          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] to-[#D8C49D] hover:from-[#D8C49D] hover:to-[#C5A572] rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 shrink-0"
         >
           {isGeneratingAi ? (
             <RefreshCw className="w-4 h-4 animate-spin" />
@@ -285,7 +286,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* AI Insights Card if generated */}
       {aiInsightReport && (
-        <div className="p-6 bg-gradient-to-br from-[#171A20] to-[#121419] border border-[#C5A572]/40 rounded-2xl space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="p-4 sm:p-6 bg-gradient-to-br from-[#171A20] to-[#121419] border border-[#C5A572]/40 rounded-2xl space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#C5A572]" />
@@ -304,42 +305,42 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       )}
 
       {/* 2. Business Analytics KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#666B76] uppercase font-semibold">Total Bookings</span>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="p-3.5 sm:p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#9296A0] uppercase font-semibold">Total Bookings</span>
           <div className="text-2xl font-extrabold text-[#F2F1ED] font-tabular"><CountUp value={yearClients.length} /></div>
           <span className="text-[10px] text-[#C5A572]">Tahun {selectedYear}</span>
         </div>
 
-        <div className="p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#666B76] uppercase font-semibold">Total Revenue</span>
-          <div className="text-lg sm:text-xl font-extrabold text-emerald-400 font-tabular whitespace-nowrap">
+        <div className="p-3.5 sm:p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#9296A0] uppercase font-semibold">Total Revenue</span>
+          <div className="text-base sm:text-xl font-extrabold text-emerald-400 font-tabular truncate">
             <CountUp value={totalRevenue} format="rupiah" />
           </div>
-          <span className="text-[10px] text-[#666B76]">Gross booking value</span>
+          <span className="text-[10px] text-[#9296A0]">Gross booking value</span>
         </div>
 
-        <div className="p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#666B76] uppercase font-semibold">Average Order Value</span>
-          <div className="text-lg sm:text-xl font-extrabold text-[#D8C49D] font-tabular whitespace-nowrap">
+        <div className="p-3.5 sm:p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#9296A0] uppercase font-semibold">Avg Order Value</span>
+          <div className="text-base sm:text-xl font-extrabold text-[#D8C49D] font-tabular truncate">
             <CountUp value={avgOrderValue} format="rupiah" />
           </div>
-          <span className="text-[10px] text-[#666B76]">Rata-rata per klien</span>
+          <span className="text-[10px] text-[#9296A0]">Rata-rata per klien</span>
         </div>
 
-        <div className="p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#666B76] uppercase font-semibold">Completed Bookings</span>
+        <div className="p-3.5 sm:p-4 bg-[#171A20] border border-[#292D35] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#9296A0] uppercase font-semibold">Completed</span>
           <div className="text-2xl font-extrabold text-[#F2F1ED] font-tabular"><CountUp value={completedCount} /></div>
           <span className="text-[10px] text-emerald-400 font-medium">Final access / selesai</span>
         </div>
 
-        <div className="col-span-2 lg:col-span-1 p-4 bg-gradient-to-br from-[#171A20] to-[#1D1B16] border border-[#C5A572]/40 rounded-xl space-y-1">
+        <div className="col-span-2 lg:col-span-1 p-3.5 sm:p-4 bg-gradient-to-br from-[#171A20] to-[#1D1B16] border border-[#C5A572]/40 rounded-xl space-y-1">
           <span className="text-[11px] text-[#D8C49D] uppercase font-semibold flex items-center gap-1">
             <Star className="w-3.5 h-3.5 fill-[#C5A572] text-[#C5A572]" />
             <span>Rating Overall Vendor</span>
           </span>
           <div className="text-2xl font-extrabold text-[#C5A572] font-tabular flex items-baseline gap-1.5">
-            <span>{ratedClients.length > 0 ? <CountUp value={overallVendorAvg} format="decimal" decimals={1} /> : '—'}</span>
+            <span>{ratedClients.length > 0 ? <CountUp value={overallVendorAvg} format="decimal" decimals={1} /> : '-'}</span>
             <span className="text-xs font-mono text-[#9296A0]">/ 5.0</span>
           </div>
           <span className="text-[10px] text-[#9296A0]">
@@ -354,12 +355,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       <FavoriteHours times={yearClients.map(c => c.session_time)} year={selectedYear} />
 
       {/* 3. PAPAN PERINGKAT FG (RATING TERTINGGI) & REKAP RATING VENDOR */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Papan Peringkat FG */}
-        <div className="lg:col-span-2 p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
+        <div className="lg:col-span-2 p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#292D35]">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#C5A572]/15 border border-[#C5A572]/35 flex items-center justify-center text-[#C5A572]">
+              <div className="w-8 h-8 rounded-lg bg-[#C5A572]/15 border border-[#C5A572]/35 flex items-center justify-center text-[#C5A572] shrink-0">
                 <Trophy className="w-4 h-4" />
               </div>
               <div>
@@ -372,101 +373,166 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               </div>
             </div>
             {unassignedFgCount > 0 && (
-              <span className="px-2.5 py-1 rounded-lg bg-amber-950/50 border border-amber-800/50 text-[11px] text-amber-300 font-mono shrink-0">
+              <span className="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-amber-950/50 border border-amber-800/50 text-[11px] text-amber-300 font-mono shrink-0">
                 {unassignedFgCount} klien belum diisi FG
               </span>
             )}
           </div>
 
           {fgLeaderboard.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#666B76]">
+            <div className="py-10 text-center text-xs text-[#9296A0]">
               Belum ada fotografer yang ditugaskan pada klien tahun {selectedYear}.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-[#101216] border-b border-[#292D35] text-[#666B76] uppercase tracking-wider text-[10px]">
-                    <th className="py-2.5 px-3">Peringkat</th>
-                    <th className="py-2.5 px-3">Nama Fotografer (FG)</th>
-                    <th className="py-2.5 px-3">Rating Rata-Rata</th>
-                    <th className="py-2.5 px-3 text-center">Klien Dihandle</th>
-                    <th className="py-2.5 px-3 text-right">Upload Galeri</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#292D35]/50">
-                  {fgLeaderboard.map((fg, idx) => {
-                    const rank = idx + 1;
-                    const rankBadgeClass =
-                      rank === 1
-                        ? 'bg-[#C5A572]/20 text-[#D8C49D] border-[#C5A572]/60'
-                        : rank === 2
-                        ? 'bg-slate-400/15 text-slate-200 border-slate-400/40'
-                        : rank === 3
-                        ? 'bg-amber-700/20 text-amber-300 border-amber-600/40'
-                        : 'bg-[#111318] text-[#9296A0] border-[#292D35]';
+            <>
+              {/* Mobile Cards (iPhone 14 Pro, zero horizontal scroll) */}
+              <div className="md:hidden space-y-2.5">
+                {fgLeaderboard.map((fg, idx) => {
+                  const rank = idx + 1;
+                  const rankBadgeClass =
+                    rank === 1
+                      ? 'bg-[#C5A572]/20 text-[#D8C49D] border-[#C5A572]/60'
+                      : rank === 2
+                      ? 'bg-slate-400/15 text-slate-200 border-slate-400/40'
+                      : rank === 3
+                      ? 'bg-amber-700/20 text-amber-300 border-amber-600/40'
+                      : 'bg-[#111318] text-[#9296A0] border-[#292D35]';
 
-                    return (
-                      <tr key={fg.name} className="hover:bg-[#1D2027]/60 transition-colors">
-                        <td className="py-3 px-3">
+                  return (
+                    <div
+                      key={fg.name}
+                      className="p-3.5 bg-[#12151C] border border-[#292D35] rounded-xl space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border ${rankBadgeClass}`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border shrink-0 ${rankBadgeClass}`}
                           >
                             {rank <= 3 && <Trophy className="w-3 h-3" />}
                             <span>#{rank}</span>
                           </span>
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-[#F2F1ED] block">{fg.name}</span>
-                        </td>
-                        <td className="py-3 px-3">
-                          {fg.ratedCount > 0 ? (
-                            <div className="flex items-center gap-2">
-                              <div className="flex items-center gap-0.5">
-                                {[1, 2, 3, 4, 5].map(s => (
-                                  <Star
-                                    key={s}
-                                    className={`w-3.5 h-3.5 ${
-                                      s <= Math.round(fg.avgRating)
-                                        ? 'fill-[#C5A572] text-[#C5A572]'
-                                        : 'text-[#292D35]'
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                              <span className="font-mono font-bold text-[#C5A572]">
-                                {fg.avgRating.toFixed(1)}
-                              </span>
-                              <span className="text-[10px] text-[#666B76]">
-                                ({fg.ratedCount} ulasan)
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-[#666B76] italic">
-                              Belum ada rating klien
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#111318] border border-[#292D35] font-mono font-bold text-[#F2F1ED]">
-                            <Users className="w-3 h-3 text-[#C5A572]" />
-                            <span>{fg.sessions} Klien</span>
+                          <span className="font-bold text-sm text-[#F2F1ED] truncate">
+                            {fg.name}
                           </span>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-emerald-400 font-semibold">
-                          {fg.completedUpload} / {fg.sessions}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#171A20] border border-[#292D35] font-mono text-[11px] font-bold text-[#F2F1ED] shrink-0">
+                          <Users className="w-3 h-3 text-[#C5A572]" />
+                          {fg.sessions}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        {fg.ratedCount > 0 ? (
+                          <div className="flex items-center gap-1.5">
+                            <Star className="w-3.5 h-3.5 fill-[#C5A572] text-[#C5A572]" />
+                            <span className="font-mono font-bold text-[#C5A572]">
+                              {fg.avgRating.toFixed(1)}
+                            </span>
+                            <span className="text-[11px] text-[#9296A0]">
+                              ({fg.ratedCount} ulasan)
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[#9296A0] italic">
+                            Belum ada rating klien
+                          </span>
+                        )}
+
+                        <span className="text-[11px] font-mono text-emerald-400 font-semibold">
+                          Upload: {fg.completedUpload} / {fg.sessions}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#101216] border-b border-[#292D35] text-[#666B76] uppercase tracking-wider text-[10px]">
+                      <th className="py-2.5 px-3">Peringkat</th>
+                      <th className="py-2.5 px-3">Nama Fotografer (FG)</th>
+                      <th className="py-2.5 px-3">Rating Rata-Rata</th>
+                      <th className="py-2.5 px-3 text-center">Klien Dihandle</th>
+                      <th className="py-2.5 px-3 text-right">Upload Galeri</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#292D35]/50">
+                    {fgLeaderboard.map((fg, idx) => {
+                      const rank = idx + 1;
+                      const rankBadgeClass =
+                        rank === 1
+                          ? 'bg-[#C5A572]/20 text-[#D8C49D] border-[#C5A572]/60'
+                          : rank === 2
+                          ? 'bg-slate-400/15 text-slate-200 border-slate-400/40'
+                          : rank === 3
+                          ? 'bg-amber-700/20 text-amber-300 border-amber-600/40'
+                          : 'bg-[#111318] text-[#9296A0] border-[#292D35]';
+
+                      return (
+                        <tr key={fg.name} className="hover:bg-[#1D2027]/60 transition-colors">
+                          <td className="py-3 px-3">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border ${rankBadgeClass}`}
+                            >
+                              {rank <= 3 && <Trophy className="w-3 h-3" />}
+                              <span>#{rank}</span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className="font-bold text-[#F2F1ED] block">{fg.name}</span>
+                          </td>
+                          <td className="py-3 px-3">
+                            {fg.ratedCount > 0 ? (
+                              <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-0.5">
+                                  {[1, 2, 3, 4, 5].map(s => (
+                                    <Star
+                                      key={s}
+                                      className={`w-3.5 h-3.5 ${
+                                        s <= Math.round(fg.avgRating)
+                                          ? 'fill-[#C5A572] text-[#C5A572]'
+                                          : 'text-[#292D35]'
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                                <span className="font-mono font-bold text-[#C5A572]">
+                                  {fg.avgRating.toFixed(1)}
+                                </span>
+                                <span className="text-[10px] text-[#9296A0]">
+                                  ({fg.ratedCount} ulasan)
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-[#9296A0] italic">
+                                Belum ada rating klien
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#111318] border border-[#292D35] font-mono font-bold text-[#F2F1ED]">
+                              <Users className="w-3 h-3 text-[#C5A572]" />
+                              <span>{fg.sessions} Klien</span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono text-emerald-400 font-semibold">
+                            {fg.completedUpload} / {fg.sessions}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 
         {/* Rekapan Rating Overall Vendor + Ulasan Terbaru */}
-        <div className="p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#292D35]">
             <h3 className="text-xs font-bold text-[#F2F1ED] uppercase tracking-wide flex items-center gap-2">
               <Star className="w-4 h-4 text-[#C5A572] fill-[#C5A572]" />
@@ -494,7 +560,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   />
                 ))}
               </div>
-              <span className="text-[10px] text-[#666B76] block mt-1">
+              <span className="text-[10px] text-[#9296A0] block mt-1">
                 Skor rata-rata Bestari ({selectedYear})
               </span>
             </div>
@@ -512,7 +578,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="font-mono text-[#666B76] w-5 text-right">{count}</span>
+                    <span className="font-mono text-[#9296A0] w-5 text-right">{count}</span>
                   </div>
                 );
               })}
@@ -526,7 +592,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <span>Ulasan Masuk Terbaru</span>
             </span>
             {ratedClients.length === 0 ? (
-              <p className="text-[11px] text-[#666B76] p-3 bg-[#111318] border border-[#292D35] rounded-xl">
+              <p className="text-[11px] text-[#9296A0] p-3 bg-[#111318] border border-[#292D35] rounded-xl">
                 Belum ada rating bintang yang dikirim klien di Fase 07. Rating bersifat opsional dan akan otomatis masuk ke vendor serta FG bertugas.
               </p>
             ) : (
@@ -562,14 +628,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       </div>
 
       {/* 4. Breakdown: Popular Packages & Popular Campuses */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {/* Popular Packages */}
-        <div className="p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#292D35]">
             <h3 className="text-xs font-bold text-[#F2F1ED] uppercase tracking-wide">
               Distribusi Paket Terpopuler
             </h3>
-            <span className="text-[11px] text-[#666B76]">Tahun {selectedYear}</span>
+            <span className="text-[11px] text-[#9296A0]">Tahun {selectedYear}</span>
           </div>
 
           <div className="space-y-3">
@@ -577,9 +643,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               const pct = Math.round((count / Math.max(1, yearClients.length)) * 100);
               return (
                 <div key={pkgName} className="space-y-1 text-xs">
-                  <div className="flex justify-between text-[#F2F1ED]">
-                    <span className="font-medium">{pkgName}</span>
-                    <span className="font-mono text-[#C5A572] font-semibold">
+                  <div className="flex justify-between gap-2 text-[#F2F1ED]">
+                    <span className="font-medium truncate">{pkgName}</span>
+                    <span className="font-mono text-[#C5A572] font-semibold shrink-0">
                       {count} Klien ({pct}%)
                     </span>
                   </div>
@@ -596,12 +662,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Popular Campuses */}
-        <div className="p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#292D35]">
             <h3 className="text-xs font-bold text-[#F2F1ED] uppercase tracking-wide">
               Kampus Terbanyak
             </h3>
-            <span className="text-[11px] text-[#666B76]">Sebaran Wilayah</span>
+            <span className="text-[11px] text-[#9296A0]">Sebaran Wilayah</span>
           </div>
 
           <div className="space-y-3">
@@ -609,9 +675,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               const pct = Math.round((count / Math.max(1, yearClients.length)) * 100);
               return (
                 <div key={campusName} className="space-y-1 text-xs">
-                  <div className="flex justify-between text-[#F2F1ED]">
-                    <span className="font-medium">{campusName}</span>
-                    <span className="font-mono text-emerald-400 font-semibold">{count} Sesi</span>
+                  <div className="flex justify-between gap-2 text-[#F2F1ED]">
+                    <span className="font-medium truncate">{campusName}</span>
+                    <span className="font-mono text-emerald-400 font-semibold shrink-0">{count} Sesi</span>
                   </div>
                   <div className="w-full h-1.5 bg-[#111318] rounded-full overflow-hidden">
                     <div
@@ -628,15 +694,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* 5. Ringkasan Kartu Performa Tim Fotografer */}
       {fgLeaderboard.length > 0 && (
-        <div className="p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#292D35]">
-            <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-[#C5A572]" />
-              <h3 className="text-xs font-bold text-[#F2F1ED] uppercase tracking-wide">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#292D35]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Camera className="w-4 h-4 text-[#C5A572] shrink-0" />
+              <h3 className="text-xs font-bold text-[#F2F1ED] uppercase tracking-wide truncate">
                 Ringkasan Beban Kerja Tim Fotografer (FG)
               </h3>
             </div>
-            <span className="text-[11px] text-[#666B76]">Monitoring Internal Admin</span>
+            <span className="text-[11px] text-[#9296A0] shrink-0">Internal Admin</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -47,8 +47,8 @@ const DB_FILE_PATH = path.join(DATA_DIR, 'bestari-db.json');
 const PENDING_PUBLIC_REQUESTS_PATH = path.join(DATA_DIR, 'pending-public-requests.json');
 
 // Server-only credentials (never bundled into client JavaScript)
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME?.trim() || 'Bestarigraduation';
-const ADMIN_PASSWORD_EXPECTED = process.env.ADMIN_PASSWORD || 'Bestari123';
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME?.trim() || 'bestarigrd';
+const ADMIN_PASSWORD_EXPECTED = process.env.ADMIN_PASSWORD || 'bestari123';
 const ADMIN_GOOGLE_EMAIL = (process.env.ADMIN_GOOGLE_EMAIL || 'bestarigraduation@gmail.com')
   .trim()
   .toLowerCase();

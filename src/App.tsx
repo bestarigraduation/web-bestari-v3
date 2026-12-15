@@ -5,7 +5,6 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { CommandCenter } from './components/dashboard/CommandCenter';
 import { MainDatabase } from './components/main-database/MainDatabase';
@@ -171,10 +170,13 @@ export default function App() {
     };
   }, [currentTab, isAdminAuthenticated, viewMode]);
 
-
-  // Sidebar responsive states
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  // Matikan bokeh global (AmbientFx) di seluruh area Admin agar latar bersih & tenang
+  useEffect(() => {
+    const isAdminWorkspace = isAdminAuthenticated && viewMode === 'admin';
+    if (!isAdminWorkspace) return;
+    document.body.classList.add('admin-calm');
+    return () => document.body.classList.remove('admin-calm');
+  }, [isAdminAuthenticated, viewMode]);
 
   // Modals
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
@@ -389,51 +391,41 @@ export default function App() {
   ).length;
 
   return (
-    <div className="min-h-screen bestari-canvas-bg text-[#F2F1ED] flex font-['DM_Sans'] antialiased">
-      {/* Sidebar Navigation */}
-      <Sidebar
+    <div className="min-h-screen bestari-canvas-bg text-[#F2F1ED] flex flex-col font-ui-inter antialiased">
+      {/* Always-Visible Sticky Top Navigation Header */}
+      <Header
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
         pendingRequestsCount={store.requests.length}
         totalClientsCount={yearClientsCount}
         scheduleAlertsCount={scheduleAlertsCount}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        isMobileOpen={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
         onOpenClientPortal={() => handleOpenClientPortal()}
+        selectedYear={store.selectedYear}
+        availableYears={availableYears}
+        onSelectYear={store.setSelectedYear}
+        notifications={store.notifications}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllNotificationsRead={store.markAllNotificationsRead}
+        onAdminLogout={handleAdminLogout}
+        syncStatus={store.syncStatus}
+        syncError={store.syncError}
+        lastSyncedAt={store.lastSyncedAt}
+        onRetrySync={store.retrySync}
+        isDriveConnected={store.isDriveConnected}
+        driveUserEmail={store.driveUser?.email || null}
+        isConnectingDrive={store.isConnectingDrive}
+        onDriveSignIn={store.connectGoogleDrive}
+        onDriveSignOut={store.disconnectGoogleDrive}
       />
 
-      {/* Main Layout Area */}
-      <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${
-          isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
-        }`}
-      >
-        {/* Sticky Top Header */}
-        <Header
-          currentTab={currentTab}
-          selectedYear={store.selectedYear}
-          availableYears={availableYears}
-          onSelectYear={store.setSelectedYear}
-          notifications={store.notifications}
-          onNotificationClick={handleNotificationClick}
-          onMarkAllNotificationsRead={store.markAllNotificationsRead}
-          onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-          onAdminLogout={handleAdminLogout}
-          syncStatus={store.syncStatus}
-          syncError={store.syncError}
-          lastSyncedAt={store.lastSyncedAt}
-          onRetrySync={store.retrySync}
-          isDriveConnected={store.isDriveConnected}
-          driveUserEmail={store.driveUser?.email || null}
-          isConnectingDrive={store.isConnectingDrive}
-          onDriveSignIn={store.connectGoogleDrive}
-          onDriveSignOut={store.disconnectGoogleDrive}
-        />
-
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
         {/* Content Viewport */}
-        <main ref={mainRef} key={currentTab} className="page-enter flex-1 p-4 sm:p-6 lg:p-8">
+        <main
+          ref={mainRef}
+          key={currentTab}
+          className="page-enter flex-1 px-3.5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+        >
           {currentTab === 'dashboard' && (
             <CommandCenter
               clients={store.clients}
@@ -446,6 +438,8 @@ export default function App() {
               onOpenNewBookingModal={() => setIsBookingModalOpen(true)}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onFinishEditingAndOpenFinalAccess={store.finishEditingAndOpenFinalAccess}
+              onOpenClientPortal={() => handleOpenClientPortal()}
+              onOpenFgPortal={handleOpenFgPortal}
             />
           )}
 

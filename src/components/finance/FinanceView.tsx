@@ -150,30 +150,31 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#D8C49D] bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] rounded-xl transition-all shrink-0"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#D8C49D] bg-[#111318] hover:bg-[#1D2027] border border-[#292D35] rounded-xl transition-all shrink-0"
           >
             <Download className="w-4 h-4 text-[#C5A572]" />
             <span>Export CSV</span>
           </button>
 
           <button
+            type="button"
             onClick={onOpenNewTransactionModal}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] to-[#D8C49D] hover:from-[#D8C49D] hover:to-[#C5A572] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B0C0F] bg-gradient-to-r from-[#C5A572] to-[#D8C49D] hover:from-[#D8C49D] hover:to-[#C5A572] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Catat Transaksi Baru</span>
+            <span>Catat Transaksi</span>
           </button>
         </div>
       </div>
 
       {/* 2. Three Primary Financial Metric Cards (Section 15) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         {/* Metric 1: Booking Revenue */}
-        <div className="p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-2">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9296A0] uppercase font-semibold">
             <span>Booking Revenue</span>
             <TrendingUp className="w-4 h-4 text-[#C5A572]" />
@@ -181,13 +182,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <div className="text-2xl lg:text-3xl font-extrabold text-[#F2F1ED] font-tabular">
             <CountUp value={bookingRevenue} format="rupiah" />
           </div>
-          <p className="text-xs text-[#666B76]">
+          <p className="text-xs text-[#9296A0]">
             Total nilai paket dari {yearClients.length} booking resmi
           </p>
         </div>
 
         {/* Metric 2: Cash Received */}
-        <div className="p-5 bg-[#171A20] border border-emerald-900/40 rounded-2xl space-y-2">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-emerald-900/40 rounded-2xl space-y-2">
           <div className="flex items-center justify-between text-xs text-emerald-400 uppercase font-semibold">
             <span>Cash Received</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
@@ -195,13 +196,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <div className="text-2xl lg:text-3xl font-extrabold text-emerald-400 font-tabular">
             <CountUp value={cashReceived} format="rupiah" />
           </div>
-          <p className="text-xs text-[#666B76]">
+          <p className="text-xs text-[#9296A0]">
             Dana masuk terverifikasi m-Banking / Rekening
           </p>
         </div>
 
         {/* Metric 3: Outstanding */}
-        <div className="p-5 bg-[#171A20] border border-amber-900/40 rounded-2xl space-y-2">
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-amber-900/40 rounded-2xl space-y-2">
           <div className="flex items-center justify-between text-xs text-amber-400 uppercase font-semibold">
             <span>Outstanding (Piutang)</span>
             <AlertCircle className="w-4 h-4 text-amber-400" />
@@ -209,7 +210,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <div className="text-2xl lg:text-3xl font-extrabold text-amber-300 font-tabular">
             <CountUp value={outstandingAmount} format="rupiah" />
           </div>
-          <p className="text-xs text-[#666B76]">
+          <p className="text-xs text-[#9296A0]">
             {outstandingClients.length} klien dalam proses pelunasan
           </p>
         </div>
@@ -269,42 +270,45 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       )}
 
       {/* 3. Sub-navigation tabs: Transactions vs Outstanding */}
-      <div className="flex items-center gap-2 border-b border-[#292D35] pb-2">
+      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 border-b border-[#292D35] pb-2">
         <button
+          type="button"
           onClick={() => setActiveTab('transactions')}
-          className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
+          className={`min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center ${
             activeTab === 'transactions'
               ? 'text-[#0B0C0F] bg-[#C5A572]'
               : 'text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20]'
           }`}
         >
-          Semua Transaksi ({transactions.length})
+          Transaksi ({transactions.length})
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('outstanding')}
-          className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
+          className={`min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center ${
             activeTab === 'outstanding'
               ? 'text-[#0B0C0F] bg-[#C5A572]'
               : 'text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20]'
           }`}
         >
-          Tagihan Outstanding ({outstandingClients.length})
+          Outstanding ({outstandingClients.length})
         </button>
       </div>
 
       {/* Tab 1: Transactions List */}
       {activeTab === 'transactions' && (
-        <div className="bg-[#171A20] border border-[#292D35] rounded-xl overflow-hidden space-y-4 p-4">
+        <div className="bg-[#171A20] border border-[#292D35] rounded-xl overflow-hidden space-y-4 p-3.5 sm:p-4">
           {/* Filter row */}
-          <div className="flex items-center justify-between gap-3 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
             <span className="text-[#9296A0] font-medium">Filter Tipe Transaksi:</span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
               {['all', 'DP', 'Pelunasan', 'Add-on'].map(t => (
                 <button
+                  type="button"
                   key={t}
                   onClick={() => setFilterType(t)}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  className={`shrink-0 min-h-[44px] sm:min-h-0 px-3.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-medium transition-colors ${
                     filterType === t
                       ? 'bg-[#C5A572] text-[#0B0C0F] font-bold'
                       : 'bg-[#1D2027] text-[#9296A0] hover:text-[#F2F1ED]'
@@ -316,7 +320,51 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Vertical Cards (iPhone 14 Pro, zero sideways scroll) */}
+          <div className="md:hidden space-y-2.5">
+            {filteredTransactions.length === 0 ? (
+              <p className="text-xs text-[#9296A0] text-center py-6">
+                Belum ada transaksi untuk filter ini.
+              </p>
+            ) : (
+              filteredTransactions.map(tx => (
+                <div
+                  key={tx.id}
+                  className="p-3.5 bg-[#12151C] border border-[#292D35] rounded-xl space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-sm text-[#F2F1ED] block truncate">
+                        {tx.client_name}
+                      </span>
+                      <span className="text-[11px] font-mono text-[#C5A572]">
+                        {tx.order_id} · {formatDateIndo(tx.date)}
+                      </span>
+                    </div>
+                    <span className="font-tabular text-sm font-bold text-emerald-400 shrink-0">
+                      {formatRupiah(tx.amount)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#9296A0]">
+                      {tx.type} · {tx.payment_method}
+                    </span>
+                    <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-700/50 rounded">
+                      VERIFIED
+                    </span>
+                  </div>
+                  {tx.admin_notes && (
+                    <p className="text-[11px] text-[#9296A0] border-t border-[#292D35]/60 pt-1.5">
+                      {tx.admin_notes}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-[#101216] border-b border-[#292D35] text-[#666B76] uppercase tracking-wider">
@@ -362,7 +410,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {/* Tab 2: Outstanding Payments */}
       {activeTab === 'outstanding' && (
-        <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-4 space-y-3">
+        <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-3.5 sm:p-4 space-y-3">
           <p className="text-xs text-[#9296A0]">
             Sesuai aturan operasional: Hasil foto utama terkunci di Client Portal sampai paket dilunasi (kecuali diberikan pengecualian khusus oleh Admin).
           </p>
@@ -377,37 +425,38 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               return (
                 <div
                   key={c.id}
-                  className="p-4 bg-[#1D2027] border border-[#292D35] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  className="p-3.5 sm:p-4 bg-[#1D2027] border border-[#292D35] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="font-mono text-xs font-bold text-[#C5A572]">{c.order_id}</span>
                       <span className="font-bold text-sm text-[#F2F1ED]">{c.client_name}</span>
-                      <span className="text-xs text-[#666B76]">· {c.campus}</span>
+                      <span className="text-xs text-[#9296A0]">· {c.campus}</span>
                     </div>
-                    <div className="mt-1 flex items-center gap-4 text-xs text-[#9296A0]">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#9296A0]">
                       <span>Paket: {c.package_name} ({formatRupiah(targetTotal)})</span>
-                      <span>Sudah DP: {formatRupiah(c.paid_amount)}</span>
+                      <span>DP: {formatRupiah(c.paid_amount)}</span>
                       <span className="font-bold text-amber-300">
                         Sisa: {formatRupiah(remaining)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                     <a
                       href={waLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3.5 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-950 border border-emerald-800/60 rounded-lg transition-colors flex items-center gap-1.5"
+                      className="min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-950 border border-emerald-800/60 rounded-lg transition-colors flex items-center justify-center gap-1.5"
                     >
                       <Send className="w-3.5 h-3.5" />
                       <span>Reminder WA</span>
                     </a>
 
                     <button
+                      type="button"
                       onClick={onOpenNewTransactionModal}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-lg transition-colors"
+                      className="min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-lg transition-colors text-center"
                     >
                       Catat Pelunasan
                     </button>

@@ -9,6 +9,8 @@ import {
   Cloud,
   CalendarDays,
   GraduationCap,
+  Eye,
+  EyeOff,
   X
 } from 'lucide-react';
 import { PWAInstallButton } from '../common/PWAInstallButton';
@@ -28,7 +30,11 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
   onOpenPublicBooking,
   onOpenFgPortal
 }) => {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   // Form login admin disembunyikan di balik tombol kecil; halaman depan fokus ke klien.
   const [showAdmin, setShowAdmin] = useState(false);
@@ -48,18 +54,54 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [showAdmin]);
 
-const handleGoogleAdminLogin = async () => {
-  setError('');
-  setIsGoogleSubmitting(true);
-  try {
-    await signInAdminWithGoogleSupabase();
-  } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : 'Login Google dibatalkan atau gagal diproses.';
-    setError(msg);
-    setIsGoogleSubmitting(false);
-  }
-};
+  const handleGoogleAdminLogin = async () => {
+    setError('');
+    setIsGoogleSubmitting(true);
+    try {
+      await signInAdminWithGoogleSupabase();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Login Google dibatalkan atau gagal diproses.';
+      setError(msg);
+      setIsGoogleSubmitting(false);
+    }
+  };
+
+  const handleCredentialLogin = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError('');
+
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername || !password) {
+      setError('Masukkan username dan password admin terlebih dahulu.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ username: trimmedUsername, password })
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || 'Username atau password tidak sesuai.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      setUsername('');
+      setPassword('');
+      setShowAdmin(false);
+      onLoginSuccess();
+    } catch {
+      setError('Gagal terhubung ke server autentikasi. Coba lagi sebentar.');
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#07080B] text-[#F2F1ED] font-['DM_Sans'] antialiased">
@@ -111,7 +153,7 @@ const handleGoogleAdminLogin = async () => {
             <button
               type="button"
               onClick={onOpenPublicBooking}
-              className="group text-left p-6 rounded-2xl bg-[#C5A572] hover:bg-[#D8C49D] text-[#0B0C0F] shadow-[0_18px_50px_-18px_rgba(197,165,114,0.8)] transition-all hover:-translate-y-0.5"
+              className="group text-left p-6 rounded-2xl bg-[#C5A572] hover:bg-[#D8C49D] text-[#0B0C0F] shadow-[0_18px_50px_-18px_rgba(197,165,114,0.8)] transition-all hover:-translate-y-0.5 cursor-pointer"
             >
               <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-70">Mau booking sesi?</span>
               <span className="mt-3 flex items-center gap-3">
@@ -130,7 +172,7 @@ const handleGoogleAdminLogin = async () => {
             <button
               type="button"
               onClick={onOpenClientPortal}
-              className="portal-glow group relative text-left p-6 rounded-2xl bg-[#12151D]/90 backdrop-blur-md transition-all hover:-translate-y-0.5"
+              className="portal-glow group relative text-left p-6 rounded-2xl bg-[#12151D]/90 backdrop-blur-md transition-all hover:-translate-y-0.5 cursor-pointer"
             >
               <span className="absolute -top-3 right-5 px-3 py-1 rounded-full bg-gradient-to-r from-[#F3E2BC] to-[#E8A76B] text-[#0B0C0F] text-[10px] font-extrabold uppercase tracking-widest shadow-lg">
                 Khusus Klien
@@ -152,23 +194,26 @@ const handleGoogleAdminLogin = async () => {
           </div>
         </main>
 
-        {/* Footer: akses internal dibuat kecil & tidak mencolok */}
-        <footer className="pb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#9CA1AD]">
+        {/* Footer: akses internal dibuat rapi dengan target sentuh 44px di HP */}
+        <footer className="pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 text-xs text-[#9CA1AD]">
           <p>Bestari Graduation · #WhereDreamsMeetReality</p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <PWAInstallButton compact />
             <button
               type="button"
               onClick={onOpenFgPortal}
-              className="flex items-center gap-1.5 hover:text-[#F2F1ED] transition-colors"
+              className="min-h-[44px] sm:min-h-0 px-1.5 -mx-1.5 inline-flex items-center gap-1.5 hover:text-[#F2F1ED] transition-colors cursor-pointer"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Portal Fotografer</span>
             </button>
             <button
               type="button"
-              onClick={() => setShowAdmin(true)}
-              className="flex items-center gap-1.5 hover:text-[#F2F1ED] transition-colors"
+              onClick={() => {
+                setError('');
+                setShowAdmin(true);
+              }}
+              className="min-h-[44px] sm:min-h-0 px-1.5 -mx-1.5 inline-flex items-center gap-1.5 hover:text-[#F2F1ED] transition-colors cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Masuk Admin</span>
@@ -180,6 +225,9 @@ const handleGoogleAdminLogin = async () => {
       {/* Login admin (muncul hanya setelah klik "Masuk Admin") */}
       {showAdmin && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-login-heading"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
           onClick={e => {
             if (e.target === e.currentTarget) setShowAdmin(false);
@@ -189,45 +237,125 @@ const handleGoogleAdminLogin = async () => {
             <button
               type="button"
               onClick={() => setShowAdmin(false)}
-              aria-label="Tutup"
-              className="absolute right-3 top-3 p-1.5 rounded-lg text-[#9CA1AD] hover:text-[#F2F1ED] hover:bg-[#181C26]"
+              aria-label="Tutup dialog login admin"
+              className="absolute right-3 top-3 p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#9CA1AD] hover:text-[#F2F1ED] hover:bg-[#181C26] focus-visible:outline-2 focus-visible:outline-[#C5A572] cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
-          <div className="space-y-1 border-b border-[#252A36] pb-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#F2F1ED]">
-              <Lock className="w-4 h-4 text-[#C5A572]" />
-              <h2>Verifikasi Akses Admin</h2>
-            </div>
-            <p className="text-xs text-[#9CA1AD] leading-relaxed">
-              Masuk dengan akun Google Admin untuk mengakses database cloud real-time lintas perangkat.
-            </p>
-          </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="p-3 bg-rose-950/60 border border-rose-800/70 rounded-xl flex items-start gap-2.5 text-xs text-rose-200"
+            <div className="space-y-1 border-b border-[#252A36] pb-4 pr-8">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F2F1ED]">
+                <Lock className="w-4 h-4 text-[#C5A572]" aria-hidden="true" />
+                <h2 id="admin-login-heading">Verifikasi Akses Admin</h2>
+              </div>
+              <p className="text-xs text-[#9CA1AD] leading-relaxed">
+                Masuk dengan akun Google Admin atau username dan password untuk mengakses database admin.
+              </p>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="p-3 bg-rose-950/60 border border-rose-800/70 rounded-xl flex items-start gap-2.5 text-xs text-rose-200"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Primary Google Cloud Admin Login */}
+            <button
+              type="button"
+              onClick={handleGoogleAdminLogin}
+              disabled={isGoogleSubmitting || isSubmitting}
+              className="w-full min-h-[44px] py-2.5 px-4 bg-[#C5A572] hover:bg-[#D8C49D] active:bg-[#B89762] text-[#0B0C0F] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3E2BC] transition-colors cursor-pointer"
             >
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <Cloud className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {isGoogleSubmitting ? 'Menghubungkan Cloud...' : 'Masuk Admin dengan Google'}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-3 text-[11px] text-[#9CA1AD]">
+              <span className="h-px flex-1 bg-[#252A36]" />
+              <span>atau masuk dengan username</span>
+              <span className="h-px flex-1 bg-[#252A36]" />
             </div>
-          )}
 
-          {/* Primary Google Cloud Admin Login */}
-          <button
-            type="button"
-            onClick={handleGoogleAdminLogin}
-            disabled={isGoogleSubmitting}
-            className="w-full py-2.5 px-4 bg-[#C5A572] hover:bg-[#D8C49D] text-[#0B0C0F] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-60 transition-colors"
-          >
-            <Cloud className="w-4 h-4" />
-            <span>
-              {isGoogleSubmitting ? 'Menghubungkan Cloud...' : 'Masuk Admin dengan Google'}
-            </span>
-          </button>
+            {/* Username & Password Admin Login */}
+            <form onSubmit={handleCredentialLogin} className="space-y-4" noValidate>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-username"
+                  className="block text-xs font-semibold text-[#D6D8DF]"
+                >
+                  Username
+                </label>
+                <div className="relative">
+                  <User
+                    className="w-4 h-4 text-[#9CA1AD] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="admin-username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    value={username}
+                    onChange={e => setUsername(e.target.value)}
+                    disabled={isSubmitting || isGoogleSubmitting}
+                    placeholder="Masukkan username admin"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0B0C0F] border border-[#252A36] text-base sm:text-sm text-[#F2F1ED] placeholder:text-[#8E95A7] focus:border-[#C5A572] focus-visible:outline-2 focus-visible:outline-[#C5A572] disabled:opacity-60 transition-colors"
+                  />
+                </div>
+              </div>
 
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-password"
+                  className="block text-xs font-semibold text-[#D6D8DF]"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock
+                    className="w-4 h-4 text-[#9CA1AD] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="admin-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    disabled={isSubmitting || isGoogleSubmitting}
+                    placeholder="Masukkan password admin"
+                    className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-[#0B0C0F] border border-[#252A36] text-base sm:text-sm text-[#F2F1ED] placeholder:text-[#8E95A7] focus:border-[#C5A572] focus-visible:outline-2 focus-visible:outline-[#C5A572] disabled:opacity-60 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(prev => !prev)}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#9CA1AD] hover:text-[#F2F1ED] focus-visible:outline-2 focus-visible:outline-[#C5A572] cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
 
+              <button
+                type="submit"
+                disabled={isSubmitting || isGoogleSubmitting}
+                className="w-full min-h-[44px] py-2.5 px-4 bg-[#181C26] hover:bg-[#222836] active:bg-[#141821] border border-[#C5A572]/45 text-[#F2F1ED] text-sm font-bold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A572] transition-colors cursor-pointer"
+              >
+                <span>{isSubmitting ? 'Memverifikasi...' : 'Masuk ke Database Admin'}</span>
+              </button>
+            </form>
           </div>
         </div>
       )}

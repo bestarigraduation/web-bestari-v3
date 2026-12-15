@@ -502,16 +502,17 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       </div>
 
       {/* Filter & Search Bar (Section 6.4) */}
-      <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-4 space-y-3">
+      <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-3.5 sm:p-4 space-y-3">
         {/* Row 1: Global Search Input */}
         <div className="relative">
-          <Search className="w-4 h-4 text-[#666B76] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#9296A0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            placeholder="Cari berdasarkan Order ID (INV001...), Nama Klien, Kampus, WhatsApp, atau FG..."
+            aria-label="Cari klien berdasarkan Order ID, nama, kampus, WhatsApp, atau FG"
+            placeholder="Cari Order ID, Nama Klien, Kampus, WA, atau FG..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-xs text-[#F2F1ED] placeholder-[#666B76] focus:outline-none focus:border-[#C5A572] transition-colors"
+            className="w-full min-h-[44px] sm:min-h-0 pl-10 pr-4 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] placeholder-[#8E95A7] focus:outline-none focus:border-[#C5A572] transition-colors"
           />
         </div>
 
@@ -519,9 +520,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
           {/* Region */}
           <select
+            aria-label="Filter wilayah"
             value={filterRegion}
             onChange={e => setFilterRegion(e.target.value)}
-            className="px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+            className="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
           >
             <option value="all">Semua Wilayah</option>
             <option value="malang">Malang</option>
@@ -530,9 +532,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Campus */}
           <select
+            aria-label="Filter kampus"
             value={filterCampus}
             onChange={e => setFilterCampus(e.target.value)}
-            className="px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] truncate"
+            className="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] truncate"
           >
             <option value="all">Semua Kampus</option>
             {campusList.map(c => (
@@ -544,9 +547,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Package */}
           <select
+            aria-label="Filter paket"
             value={filterPackage}
             onChange={e => setFilterPackage(e.target.value)}
-            className="px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] truncate"
+            className="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] truncate"
           >
             <option value="all">Semua Paket</option>
             {packageList.map(p => (
@@ -558,9 +562,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Photographer */}
           <select
+            aria-label="Filter fotografer"
             value={filterPhotographer}
             onChange={e => setFilterPhotographer(e.target.value)}
-            className="px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] truncate"
+            className="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] truncate"
           >
             <option value="all">Semua FG</option>
             <option value="__unassigned__">Belum Diisi (FG Kosong)</option>
@@ -573,9 +578,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Status */}
           <select
+            aria-label="Filter status"
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
-            className="px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+            className="min-h-[44px] sm:min-h-0 px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
           >
             <option value="all">Semua Status</option>
             <option value="confirmed">01 Booking Confirmed</option>
@@ -589,8 +595,9 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Reset button */}
           <button
+            type="button"
             onClick={handleResetFilters}
-            className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs text-[#9296A0] hover:text-[#F2F1ED] bg-[#1D2027] hover:bg-[#252932] border border-[#292D35] rounded-lg transition-colors"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs text-[#9296A0] hover:text-[#F2F1ED] bg-[#1D2027] hover:bg-[#252932] border border-[#292D35] rounded-lg transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Filter</span>
@@ -650,7 +657,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
       {/* High-Season Bulk Actions Toolbar (Appears when >= 1 client selected) */}
       {validSelectedIds.length > 0 && (
-        <div className="sticky top-[68px] z-20 p-4 bg-[#141820]/95 backdrop-blur-xl border border-[#C5A572]/60 rounded-2xl shadow-2xl space-y-3 animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="sticky top-[108px] xl:top-[76px] z-20 p-3.5 sm:p-4 bg-[#141820]/95 backdrop-blur-xl border border-[#C5A572]/60 rounded-2xl shadow-2xl space-y-3 animate-in fade-in slide-in-from-top-1 duration-150">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-[#C5A572] text-[#0B0C0F] text-xs font-extrabold tabular-nums">
@@ -809,7 +816,156 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
       {/* Main Table (Section 6.2) */}
       <div className="bg-[#171A20] border border-[#292D35] rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Client Cards (iPhone 14 Pro, zero sideways table scroll) */}
+        <div className="md:hidden">
+          {filteredClients.length > 0 && (
+            <div className="px-3.5 py-2.5 bg-[#101216] border-b border-[#292D35] flex items-center justify-between text-xs">
+              <label className="flex items-center gap-2 text-[#9296A0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  ref={el => {
+                    if (el) el.indeterminate = someVisibleSelected;
+                  }}
+                  onChange={toggleSelectAllVisible}
+                  aria-label="Pilih semua klien yang tampil"
+                  className="rounded bg-[#111318] border-[#292D35] text-[#C5A572] focus:ring-0 cursor-pointer"
+                />
+                <span>Pilih semua ({filteredClients.length})</span>
+              </label>
+              <span className="text-[11px] text-[#9296A0]">Tap kartu untuk detail</span>
+            </div>
+          )}
+
+          {filteredClients.length === 0 ? (
+            <div className="text-center py-10 px-4 text-xs text-[#9296A0]">
+              Tidak ada data klien yang cocok dengan filter.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#292D35]/70">
+              {filteredClients.map(c => {
+                const statusInfo = getStatusDetails(c.status);
+                const isActiveDrawer = activeClient?.id === c.id;
+                const isChecked = selectedIdSet.has(c.id);
+                const hasFg = Boolean(
+                  c.photographer && c.photographer.trim() !== '' && c.photographer !== 'Belum Ditugaskan'
+                );
+
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => setActiveClientId(c.id)}
+                    className={`p-3.5 space-y-2.5 cursor-pointer transition-colors ${
+                      isActiveDrawer
+                        ? 'bg-[#C5A572]/12 border-l-2 border-[#C5A572]'
+                        : isChecked
+                        ? 'bg-[#C5A572]/6'
+                        : 'active:bg-[#1D2027]/80'
+                    }`}
+                  >
+                    {/* Top row: Checkbox + Order ID + Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          onClick={e => {
+                            e.stopPropagation();
+                            toggleSelectClient(c.id);
+                          }}
+                          className="p-1 -m-1"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {}}
+                            aria-label={`Pilih klien ${c.client_name}`}
+                            className="w-4 h-4 rounded bg-[#111318] border-[#292D35] text-[#C5A572] focus:ring-0 cursor-pointer"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="font-mono text-xs font-bold text-[#C5A572] block">
+                            {c.order_id}
+                          </span>
+                          <span className="text-sm font-semibold text-[#F2F1ED] block truncate">
+                            {c.client_name}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
+                      >
+                        {statusInfo.label}
+                      </span>
+                    </div>
+
+                    {/* Meta row */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#9296A0]">
+                      <span>{formatDateIndo(c.photo_date)}</span>
+                      <span>· {c.campus}</span>
+                      <span>
+                        · FG:{' '}
+                        {hasFg ? (
+                          <strong className="text-[#F2F1ED] font-medium">{c.photographer}</strong>
+                        ) : (
+                          <span className="text-amber-300 font-medium">Belum Diisi</span>
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Bottom row: Package + Payment + Quick Actions */}
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#292D35]/50">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <span className="text-xs text-[#D6D8DF] font-medium truncate">
+                          {c.package_name}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                            c.payment_status === 'LUNAS'
+                              ? 'bg-[#C5A572]/15 text-[#D8C49D] border-[#C5A572]/40'
+                              : 'bg-amber-950/50 text-amber-300 border-amber-800/50'
+                          }`}
+                        >
+                          {c.payment_status === 'LUNAS' ? 'LUNAS' : 'DP'}
+                          {c.invoice_drive_status === 'uploaded' && ' · Drive ✓'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(c.payment_status === 'LUNAS' || c.invoice_number) && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setInvoicePreviewClientId(c.id);
+                            }}
+                            className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#111318] text-[#D8C49D] border border-[#C5A572]/40 text-xs font-medium"
+                            title={`Lihat Invoice ${c.client_name}`}
+                          >
+                            <FileText className="w-3.5 h-3.5 text-[#C5A572]" />
+                            <span>Invoice</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setClientToDelete(c);
+                          }}
+                          className="w-11 h-11 inline-flex items-center justify-center rounded-lg bg-[#111318] text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
+                          aria-label={`Hapus klien ${c.client_name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#101216] border-b border-[#292D35] text-[#666B76] font-medium tracking-wider uppercase">
@@ -973,7 +1129,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         </div>
 
         {/* Footer pagination / summary */}
-        <div className="p-3 bg-[#101216] border-t border-[#292D35] flex items-center justify-between text-xs text-[#666B76]">
+        <div className="p-3 bg-[#101216] border-t border-[#292D35] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-[#9296A0]">
           <span>Menampilkan {filteredClients.length} dari {clients.length} total klien</span>
           <span className="font-mono">Tahun Operasional: {selectedYear}</span>
         </div>
