@@ -392,7 +392,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bestari-canvas-bg text-[#F2F1ED] flex flex-col font-ui-inter antialiased">
-      {/* Always-Visible Sticky Top Navigation Header */}
+      {/* Always-Visible Two-Row Desktop Header + Mobile Compact Header & Bottom Nav */}
       <Header
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
@@ -400,6 +400,7 @@ export default function App() {
         totalClientsCount={yearClientsCount}
         scheduleAlertsCount={scheduleAlertsCount}
         onOpenClientPortal={() => handleOpenClientPortal()}
+        onOpenFgPortal={handleOpenFgPortal}
         selectedYear={store.selectedYear}
         availableYears={availableYears}
         onSelectYear={store.setSelectedYear}
@@ -424,7 +425,11 @@ export default function App() {
         <main
           ref={mainRef}
           key={currentTab}
-          className="page-enter flex-1 px-3.5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+          className={`page-enter flex-1 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 ${
+            currentTab === 'dashboard'
+              ? 'px-3.5 pt-1.5 sm:px-5 lg:px-0 lg:pt-0'
+              : 'px-3.5 pt-3 sm:px-6 lg:px-[5%] lg:pt-2'
+          }`}
         >
           {currentTab === 'dashboard' && (
             <CommandCenter

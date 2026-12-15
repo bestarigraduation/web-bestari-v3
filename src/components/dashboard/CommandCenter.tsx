@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { EmberSparks } from '../common/EmberSparks';
 import {
-  Users,
   Calendar,
   Clock,
   AlertCircle,
@@ -21,7 +20,6 @@ import {
   Phone,
   UserX,
   Image as ImageIcon,
-  CreditCard,
   PenLine,
   ExternalLink,
   Inbox
@@ -40,6 +38,7 @@ import {
   buildWhatsAppLink
 } from '../../utils/formatters';
 import { CountUp } from '../common/CountUp';
+import { LiveWeatherMapCard } from './LiveWeatherMapCard';
 
 interface CommandCenterProps {
   clients: ClientBooking[];
@@ -390,9 +389,6 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Highlight items for the compact Need Attention summary card
-  const compactAttentionItems = attentionItems.slice(0, 2);
-
   // Combined compact timeline for "Aktivitas Terbaru & Jadwal Hari Ini"
   const compactFeedItems = useMemo(() => {
     const sessionEntries = sessionsToday.slice(0, 3).map(s => ({
@@ -417,202 +413,405 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
     return [...sessionEntries, ...logEntries].slice(0, 4);
   }, [sessionsToday, logs, clients]);
 
+  // Recent client previews for Upcoming & Editing cards
+  const upcomingPreview = useMemo(() => {
+    return [...upcomingSessions]
+      .sort((a, b) => (a.photo_date || '').localeCompare(b.photo_date || ''))
+      .slice(0, 3);
+  }, [upcomingSessions]);
+
+  const editingPreview = useMemo(() => {
+    return [...activeEditing]
+      .sort((a, b) => (a.editing_deadline || '').localeCompare(b.editing_deadline || ''))
+      .slice(0, 3);
+  }, [activeEditing]);
+
+  const formatShortDate = (dateStr?: string) => {
+    const d = parseYmdLocal(dateStr);
+    if (!d) return '-';
+    return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(d);
+  };
+
+  const formatDeadlineTag = (dateStr?: string) => {
+    const diff = getDiffDaysFromAnchor(dateStr, anchorDate);
+    if (diff === null) return '-';
+    if (diff < 0) return `+${Math.abs(diff)} hari`;
+    if (diff === 0) return 'Hari ini';
+    return `H-${diff}`;
+  };
+
+  // Monthly booking trend: 6 consecutive months ending at the latest month with bookings (prefers months up to today)
+  const bookingTrend = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const counts = new Map<number, number>();
+    yearClients.forEach(c => {
+      const src = String(c.booking_date || c.created_at || c.photo_date || '');
+      const y = Number(src.slice(0, 4));
+      const m = Number(src.slice(5, 7)) - 1;
+      if (Number.isFinite(y) && m >= 0 && m < 12) {
+        const key = y * 12 + m;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    });
+    const now = new Date();
+    const nowKey = now.getFullYear() * 12 + now.getMonth();
+    const allKeys = Array.from(counts.keys());
+    const pastKeys = allKeys.filter(k => k <= nowKey);
+    const endKey = pastKeys.length
+      ? Math.max(...pastKeys)
+      : allKeys.length
+      ? Math.max(...allKeys)
+      : nowKey;
+    const points = [];
+    for (let k = endKey - 5; k <= endKey; k++) {
+      points.push({ label: monthNames[((k % 12) + 12) % 12], value: counts.get(k) || 0 });
+    }
+    return points;
+  }, [yearClients]);
+
+  const trendChart = useMemo(() => {
+    const width = 340;
+    const top = 18;
+    const bottom = 96;
+    const n = bookingTrend.length;
+    const maxVal = Math.max(1, ...bookingTrend.map(p => p.value));
+    const step = n > 1 ? (width - 40) / (n - 1) : 0;
+    const coords = bookingTrend.map((p, i) => ({
+      x: 20 + i * step,
+      y: bottom - (p.value / maxVal) * (bottom - top),
+      ...p
+    }));
+    let line = '';
+    coords.forEach((c, i) => {
+      if (i === 0) {
+        line = `M ${c.x} ${c.y}`;
+      } else {
+        const prev = coords[i - 1];
+        const midX = (prev.x + c.x) / 2;
+        line += ` C ${midX} ${prev.y}, ${midX} ${c.y}, ${c.x} ${c.y}`;
+      }
+    });
+    const area = coords.length
+      ? `${line} L ${coords[coords.length - 1].x} ${bottom} L ${coords[0].x} ${bottom} Z`
+      : '';
+    const peakIndex = coords.reduce((best, c, i) => (c.value > coords[best].value ? i : best), 0);
+    return { coords, line, area, bottom, maxVal, peakIndex };
+  }, [bookingTrend]);
+
   return (
-    <div className="max-w-[1360px] mx-auto space-y-4 sm:space-y-6 font-ui-inter">
-      {/* ROW 1: Reference Asymmetric Split (8 cols Hero Welcome + 4 cols Stacked Metrics) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-stretch">
-        {/* Left 8 Cols: Featured Welcome Card (Clearday Tray-Card + Bestari Obsidian/Champagne Craft) */}
-        <div className="lg:col-span-8 cd-tray flex">
-          <div className="relative w-full overflow-hidden rounded-[16px] sm:rounded-[18px] border border-[#C5A572]/25 bg-gradient-to-br from-[#191E2B] via-[#151822] to-[#231D17] p-4 sm:p-6 lg:p-8 flex flex-col justify-between gap-4 sm:gap-7">
-            {/* Mobile Compact Graduation Photo Banner Peek (hidden on md+ where tilted photo stack shows) */}
-            <div className="md:hidden relative -mx-4 -mt-4 h-28 overflow-hidden rounded-t-[16px]">
-              <img
-                src="/images/bestari/dashboard-banner.jpg"
-                alt="Potret wisudawan Bestari Graduation"
-                width={393}
-                height={112}
-                fetchPriority="high"
-                className="w-full h-full object-cover object-center"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-b from-[#080A0F]/25 via-[#151822]/45 to-[#171B26]"
-              />
-            </div>
+    <div className="dashboard-container-90 space-y-4 sm:space-y-6 font-ui-inter">
+      {/* ABOVE THE FOLD: Hero + Need Attention + Live Map (8 cols) and Trend Chart + Upcoming + Editing (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-164px)]">
+        {/* HERO CARD */}
+        <section className="lg:col-span-8 lg:row-start-1 bestari-hero-glass relative overflow-hidden rounded-[20px] p-4 sm:p-6 lg:px-8 lg:py-7 flex flex-col justify-between gap-4 sm:gap-6">
+          <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-55">
+            <EmberSparks count={12} rise="-260px" />
+          </div>
 
-            {/* Subtle warm corner wash + delicate hero-only fire embers */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-24 -top-24 w-80 h-80 rounded-full bg-[#C5A572]/[0.09] blur-3xl"
-            />
-            <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-65">
-              <EmberSparks count={14} rise="-280px" />
-            </div>
+          <div className="relative z-10 flex items-center gap-3 sm:gap-6">
+            <div className="flex-1 min-w-0 space-y-2 sm:space-y-3.5">
+              <div className="flex items-center gap-2 text-[9.5px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-[#D9B878]">
+                <span className="hidden sm:block h-px w-6 bg-[#D9B878]" aria-hidden="true" />
+                <span>Command Center</span>
+              </div>
 
-            <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center">
-              {/* Left Copy Column */}
-              <div className="md:col-span-8 space-y-2.5 sm:space-y-3.5">
-                <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-semibold tracking-[0.14em] uppercase text-[#D8B884]">
-                  <span className="h-px w-5 sm:w-6 bg-[#C5A572]" aria-hidden="true" />
-                  <span>Command Center · Tahun {selectedYear}</span>
-                </div>
+              <h1 className="font-display-figtree text-[20px] sm:text-[30px] lg:text-[36px] font-bold leading-[1.15] tracking-[-0.025em] text-[#F6F1E6]">
+                Make Today Amazing,{' '}
+                <span className="text-[#E2C185] whitespace-nowrap">Be Star!</span>
+              </h1>
 
-                <h1 className="font-display-figtree text-[24px] sm:text-[32px] lg:text-[36px] font-medium leading-[1.15] tracking-[-0.025em] text-[#F6F1E6]">
-                  Make Today Amazing,{' '}
-                  <span className="text-[#D8B884] whitespace-nowrap">Be Star!</span>
-                </h1>
-
-                <p className="text-[13px] sm:text-[15px] text-[#A4AAB8] leading-relaxed max-w-[54ch]">
-                  Pantau jadwal sesi wisuda, antrean pengajuan booking, pelunasan DP, dan progres editing tim Bestari Graduation dari satu tempat.
+              <blockquote className="sm:border-l-2 sm:border-[#D9B878]/60 sm:pl-4">
+                <p className="text-[11.5px] sm:text-[15px] italic text-[#C4C9D6] leading-relaxed max-w-[54ch]">
+                  “Your time is limited, so don't waste it living someone else's life.”
                 </p>
-              </div>
-
-              {/* Right Printed Photo Stack (Real Bestari Graduation Photos on md+) */}
-              <div className="hidden md:flex md:col-span-4 items-center justify-end pr-2">
-                <div className="relative w-[204px] h-[172px]">
-                  <div className="absolute right-0 top-1 w-[132px] h-[156px] rounded-2xl overflow-hidden border-2 border-[#E3C58B]/30 bg-[#0D1017] shadow-[0_18px_36px_-14px_rgba(0,0,0,0.75)] rotate-3">
-                    <img
-                      src="/images/bestari/hero-photo.jpg"
-                      alt="Momen wisuda Bestari Graduation"
-                      width={132}
-                      height={156}
-                      className="w-full h-full object-cover object-center"
-                    />
-                  </div>
-                  <div className="absolute left-0 bottom-0 w-[138px] h-[152px] rounded-2xl overflow-hidden border-2 border-[#F6F1E6]/80 bg-[#0D1017] shadow-[0_22px_40px_-14px_rgba(0,0,0,0.85)] -rotate-3">
-                    <img
-                      src="/images/bestari/dashboard-banner.jpg"
-                      alt="Potret wisudawan Bestari Graduation"
-                      width={138}
-                      height={152}
-                      fetchPriority="high"
-                      className="w-full h-full object-cover object-center"
-                    />
-                  </div>
-                </div>
-              </div>
+                <footer className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[13px] font-semibold not-italic text-[#D9B878]">
+                  — Steve Jobs.
+                </footer>
+              </blockquote>
             </div>
 
-            {/* Quick Actions Bar (Clean 2x2 Grid on iPhone, Pill Row on sm+) */}
-            <div className="relative z-10 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={onOpenNewBookingModal}
-                className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-5 rounded-full text-[12px] sm:text-[13px] font-semibold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] shadow-[0_10px_24px_-10px_rgba(197,165,114,0.65)] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Tambah Booking</span>
-              </button>
+            {/* Single lightweight portrait */}
+            <div className="w-[88px] h-[124px] sm:w-[150px] sm:h-[210px] lg:w-[166px] lg:h-[234px] rounded-xl sm:rounded-2xl overflow-hidden border border-[#EBCF98]/40 bg-[#0D1017] shadow-[0_22px_40px_-16px_rgba(0,0,0,0.85)] shrink-0">
+              <img
+                src="/images/bestari/hero-portrait.webp"
+                alt="Potret wisudawan Bestari Graduation"
+                width={166}
+                height={234}
+                fetchPriority="high"
+                className="w-full h-full object-cover object-[center_20%]"
+              />
+            </div>
+          </div>
 
-              <button
-                type="button"
-                onClick={() => onNavigateTab('requests')}
-                className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 rounded-full text-[12px] sm:text-[13px] font-medium text-[#F2F1ED] bg-[#1C2130] hover:bg-[#252B3E] border border-white/[0.1] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Inbox className="w-4 h-4 text-[#C5A572] shrink-0" aria-hidden="true" />
-                <span className="truncate">Requests ({requests.length})</span>
-              </button>
+          {/* Quick Actions */}
+          <div className="relative z-10 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenNewBookingModal}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full text-[13px] font-bold text-[#0B0C0F] bg-gradient-to-br from-[#E2C185] to-[#C7A362] shadow-[0_10px_24px_-10px_rgba(217,184,120,0.7)] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Tambah Booking</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={onOpenNewTransactionModal}
-                className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 rounded-full text-[12px] sm:text-[13px] font-medium text-[#F2F1ED] bg-[#1C2130] hover:bg-[#252B3E] border border-white/[0.1] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <DollarSign className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="truncate">Catat Transaksi</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('requests')}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#ECE9E2] bg-[#191E2C]/85 hover:bg-[#232A3C] border border-white/[0.11] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Inbox className="w-4 h-4 text-[#D9B878] shrink-0" aria-hidden="true" />
+              <span>Requests ({requests.length})</span>
+            </button>
 
+            <button
+              type="button"
+              onClick={onOpenNewTransactionModal}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#ECE9E2] bg-[#191E2C]/85 hover:bg-[#232A3C] border border-white/[0.11] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <DollarSign className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Catat Transaksi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('database')}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#ECE9E2] bg-[#191E2C]/85 hover:bg-[#232A3C] border border-white/[0.11] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Search className="w-4 h-4 text-[#9CA1AD] shrink-0" aria-hidden="true" />
+              <span>Cari Klien</span>
+            </button>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: Trend Chart + Upcoming + Editing */}
+        <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 flex flex-col gap-3.5 sm:gap-[18px] min-w-0">
+          {/* Booking Trend Chart (replaces Total Clients) */}
+          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-[18px] flex flex-col gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[10px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#9FA5B5]">
+                  Tren Booking {selectedYear}
+                </h2>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[24px] sm:text-[30px] font-bold leading-none text-[#F6F1E6]">
+                    <CountUp value={totalClients} />
+                  </span>
+                  <span className="text-[11px] sm:text-[12.5px] font-semibold text-[#42C98A]">
+                    Total Klien · Aktif
+                  </span>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => onNavigateTab('database')}
-                className="inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 rounded-full text-[12px] sm:text-[13px] font-medium text-[#D6D8DF] hover:text-[#F2F1ED] bg-[#1C2130] hover:bg-[#252B3E] border border-white/[0.1] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-[11px] sm:text-[12.5px] font-semibold text-[#D9B878] hover:underline cursor-pointer min-h-[32px] shrink-0"
               >
-                <Search className="w-4 h-4 text-[#9CA1AD] shrink-0" aria-hidden="true" />
-                <span>Cari Klien</span>
+                <span>Main Database</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
-          </div>
-        </div>
 
-        {/* Right 4 Cols: 2-Column Pair on iPhone 14 Pro, Stacked on lg+ */}
-        <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-3 sm:gap-5">
-          {/* Metric 1: Total Clients */}
-          <div className="cd-tray flex min-w-0">
             <button
               type="button"
               data-no-scale
               onClick={() => onNavigateTab('database')}
-              className="cd-card cd-card-wash w-full min-w-0 text-left p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4 hover:border-[#C5A572]/40 transition-colors cursor-pointer"
+              aria-label="Buka Main Database dari grafik tren booking"
+              className="block w-full cursor-pointer"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#9CA1AD] truncate">
-                  Total Clients
-                </span>
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[9px] sm:rounded-[10px] bg-[#C5A572]/12 border border-[#C5A572]/25 flex items-center justify-center text-[#D8B884] shrink-0">
-                  <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                </div>
-              </div>
-              <div>
-                <div className="text-[28px] sm:text-[40px] font-semibold leading-none tracking-[-0.03em] text-[#F6F1E6] font-figure-inter">
-                  <CountUp value={totalClients} />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-[13px] text-[#9CA1AD]">
-                  <span>Tahun {selectedYear}</span>
-                  <span>·</span>
-                  <span className="text-emerald-400 font-medium">Aktif</span>
-                </div>
-              </div>
+              <svg viewBox="0 0 340 120" className="block w-full h-auto">
+                <defs>
+                  <linearGradient id="bestariTrendArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#D9B878" stopOpacity="0.34" />
+                    <stop offset="100%" stopColor="#D9B878" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <line x1="12" y1="96" x2="328" y2="96" stroke="rgba(255,255,255,0.07)" />
+                {trendChart.coords.map((c, i) => (
+                  <rect
+                    key={`bar-${c.label}`}
+                    x={c.x - 9}
+                    y={c.y}
+                    width="18"
+                    height={Math.max(2, trendChart.bottom - c.y)}
+                    rx="4"
+                    fill={i === trendChart.peakIndex ? 'rgba(217,184,120,0.46)' : 'rgba(217,184,120,0.18)'}
+                  />
+                ))}
+                {trendChart.area && <path d={trendChart.area} fill="url(#bestariTrendArea)" />}
+                {trendChart.line && (
+                  <path d={trendChart.line} fill="none" stroke="#E2C185" strokeWidth="2.5" strokeLinecap="round" />
+                )}
+                {trendChart.coords[trendChart.peakIndex] && (
+                  <>
+                    <circle
+                      cx={trendChart.coords[trendChart.peakIndex].x}
+                      cy={trendChart.coords[trendChart.peakIndex].y}
+                      r="5.5"
+                      fill="#EBCF98"
+                      stroke="#0B0D12"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={trendChart.coords[trendChart.peakIndex].x}
+                      y={Math.max(10, trendChart.coords[trendChart.peakIndex].y - 9)}
+                      textAnchor="middle"
+                      fill="#EBCF98"
+                      fontSize="10.5"
+                      fontWeight="700"
+                    >
+                      {trendChart.coords[trendChart.peakIndex].value}
+                    </text>
+                  </>
+                )}
+                {trendChart.coords.map((c, i) => (
+                  <text
+                    key={`lbl-${c.label}`}
+                    x={c.x}
+                    y="114"
+                    textAnchor="middle"
+                    fill={i === trendChart.coords.length - 1 ? '#E2C185' : '#8C93A4'}
+                    fontSize="11"
+                    fontWeight={i === trendChart.coords.length - 1 ? 700 : 400}
+                  >
+                    {c.label}
+                  </text>
+                ))}
+              </svg>
             </button>
-          </div>
+          </section>
 
-          {/* Metric 2: Upcoming Sessions */}
-          <div className="cd-tray flex min-w-0">
-            <button
-              type="button"
-              data-no-scale
-              onClick={() => scrollToSection('upcoming-sessions')}
-              className="cd-card w-full min-w-0 text-left p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4 hover:border-[#C5A572]/40 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#9CA1AD] truncate">
-                  Upcoming
-                </span>
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[9px] sm:rounded-[10px] bg-sky-500/12 border border-sky-400/25 flex items-center justify-center text-sky-300 shrink-0">
-                  <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-                </div>
-              </div>
-              <div>
-                <div className="text-[28px] sm:text-[40px] font-semibold leading-none tracking-[-0.03em] text-[#F6F1E6] font-figure-inter">
+          {/* Upcoming */}
+          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[180px]">
+            <div className="hidden sm:flex items-center justify-between">
+              <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#9FA5B5]">Upcoming</h2>
+              <button
+                type="button"
+                onClick={() => scrollToSection('upcoming-sessions')}
+                aria-label="Lihat semua sesi upcoming"
+                className="w-8 h-8 rounded-[10px] bg-sky-500/12 border border-sky-400/28 flex items-center justify-center text-sky-300 cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => scrollToSection('upcoming-sessions')}
+                className="w-[82px] sm:w-[142px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
+              >
+                <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#9FA5B5]">Upcoming</span>
+                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[88px] font-bold leading-[0.9] tracking-[-0.05em] text-[#F6F1E6] mt-1 sm:mt-0">
                   <CountUp value={upcomingSessions.length} />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-[13px] text-[#9CA1AD]">
-                  <span className="text-sky-300 font-medium">{sessionsToday.length} hari ini</span>
-                  <span className="hidden sm:inline">·</span>
-                  <span className="hidden sm:inline">Semua wilayah</span>
-                </div>
+                </span>
+                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#9DA3B3] whitespace-nowrap">
+                  <span className="text-[#7DD3FC] font-semibold">{sessionsToday.length} hari ini</span>
+                  <span className="hidden sm:inline"> · Semua wilayah</span>
+                </span>
+              </button>
+              <div className="flex-1 min-w-0 self-stretch border-l border-white/[0.08] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
+                {upcomingPreview.length === 0 ? (
+                  <span className="text-[12px] text-[#9298A8]">Belum ada sesi terjadwal.</span>
+                ) : (
+                  upcomingPreview.map((c, i) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      data-no-scale
+                      onClick={() => onSelectClient(c)}
+                      className={`w-full min-h-[36px] sm:min-h-[30px] flex items-center justify-between gap-2 text-left text-[12.5px] sm:text-[13.5px] text-[#E5E3DC] hover:text-white cursor-pointer group ${
+                        i === 2 ? 'hidden sm:flex' : ''
+                      }`}
+                    >
+                      <span className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="truncate">{c.client_name}</span>
+                        <span className="text-[11px] text-[#9298A8] whitespace-nowrap shrink-0">· {formatShortDate(c.photo_date)}</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#D9B878] shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                    </button>
+                  ))
+                )}
               </div>
-            </button>
-          </div>
-        </div>
-      </div>
+            </div>
+          </section>
 
-      {/* ROW 2: 3-Column Feature Row (Full-width Need Attention + 2-Col Stat Pair on iPhone 14 Pro) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5 items-stretch">
-        {/* Card 1: Need Attention Highlight */}
-        <div className="col-span-2 md:col-span-1 cd-tray flex">
-          <div className="w-full rounded-[16px] sm:rounded-[18px] bg-gradient-to-br from-[#3B1722] via-[#27141C] to-[#19131B] border border-rose-500/35 p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4">
+          {/* Editing */}
+          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[180px]">
+            <div className="hidden sm:flex items-center justify-between">
+              <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#9FA5B5]">Editing</h2>
+              <button
+                type="button"
+                onClick={() => scrollToSection('editing-monitor')}
+                aria-label="Lihat semua progres editing"
+                className="w-8 h-8 rounded-[10px] bg-[#D9B878]/13 border border-[#D9B878]/28 flex items-center justify-center text-[#E2C185] cursor-pointer"
+              >
+                <PenLine className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => scrollToSection('editing-monitor')}
+                className="w-[82px] sm:w-[142px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
+              >
+                <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#9FA5B5]">Editing</span>
+                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[88px] font-bold leading-[0.9] tracking-[-0.05em] text-[#F6F1E6] mt-1 sm:mt-0">
+                  <CountUp value={activeEditing.length} />
+                </span>
+                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#9DA3B3] whitespace-nowrap">
+                  <span className="hidden sm:inline">{editingDeadlinesNear.length} dekat SLA · </span>
+                  <span className="text-[#D9B878] font-semibold">Max 10 hari</span>
+                </span>
+              </button>
+              <div className="flex-1 min-w-0 self-stretch border-l border-white/[0.08] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
+                {editingPreview.length === 0 ? (
+                  <span className="text-[12px] text-[#9298A8]">Tidak ada antrean editing.</span>
+                ) : (
+                  editingPreview.map((c, i) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      data-no-scale
+                      onClick={() => onSelectClient(c)}
+                      className={`w-full min-h-[36px] sm:min-h-[30px] flex items-center justify-between gap-2 text-left text-[12.5px] sm:text-[13.5px] text-[#E5E3DC] hover:text-white cursor-pointer group ${
+                        i === 2 ? 'hidden sm:flex' : ''
+                      }`}
+                    >
+                      <span className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="truncate">{c.client_name}</span>
+                        <span className="text-[11px] text-[#9298A8] whitespace-nowrap shrink-0">· {formatDeadlineTag(c.editing_deadline)}</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#D9B878] shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* MIDDLE PAIR: Need Attention + Live Weather Map (replaces Pending DP) */}
+        <div className="lg:col-span-8 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-[18px] min-w-0">
+          <div className="order-1 md:order-2 flex">
+            <div className="w-full flex flex-col [&>section]:flex-1">
+              <LiveWeatherMapCard />
+            </div>
+          </div>
+
+          <section className="order-2 md:order-1 bestari-attention-glass rounded-[20px] p-4 sm:px-[22px] sm:py-5 flex flex-col justify-between gap-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-rose-200">
                   <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" aria-hidden="true" />
-                  <h2 className="text-[12px] font-semibold uppercase tracking-[0.08em]">
+                  <h2 className="text-[11.5px] sm:text-[12px] font-bold uppercase tracking-[0.08em]">
                     Need Attention ({attentionCounts.all})
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => scrollToSection('need-attention-panel')}
-                  className="text-[12px] font-medium text-rose-200 hover:text-white underline underline-offset-4 cursor-pointer"
+                  className="text-[12px] font-medium text-rose-200 hover:text-white underline underline-offset-4 cursor-pointer min-h-[32px]"
                 >
                   Lihat daftar
                 </button>
@@ -622,26 +821,24 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               </p>
             </div>
 
-            {compactAttentionItems.length === 0 ? (
+            {attentionItems.length === 0 ? (
               <div className="rounded-xl bg-black/25 border border-white/[0.08] px-3.5 py-3 flex items-center gap-2.5 text-xs text-emerald-300">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Semua jadwal, FG, dan deadline dalam kondisi aman.</span>
               </div>
             ) : (
               <div className="space-y-2">
-                {compactAttentionItems.map(item => (
+                {attentionItems.slice(0, 3).map(item => (
                   <button
                     key={item.id}
                     type="button"
                     data-no-scale
                     onClick={() => onSelectClient(item.client)}
-                    className="w-full text-left rounded-xl bg-black/25 hover:bg-black/40 border border-white/[0.09] px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
+                    className="w-full text-left rounded-xl bg-black/30 hover:bg-black/45 border border-white/[0.08] px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
                   >
-                    <span className="mt-1 w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+                    <span className="mt-1.5 w-[7px] h-[7px] rounded-full bg-[#F4647B] shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#F6F1E6] truncate">
-                        {item.title}
-                      </div>
+                      <div className="text-[12.5px] font-semibold text-[#F6F1E6] line-clamp-2">{item.title}</div>
                       <div className="text-[11px] text-rose-200/80 truncate mt-0.5">
                         {item.badgeLabel} · {item.client.order_id}
                       </div>
@@ -650,65 +847,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 ))}
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Card 2: Pending Payments */}
-        <div className="cd-tray flex min-w-0">
-          <button
-            type="button"
-            data-no-scale
-            onClick={() => scrollToSection('dp-clients')}
-            className="cd-card w-full min-w-0 text-left p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4 hover:border-amber-400/40 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#9CA1AD] truncate">
-                Pending DP
-              </span>
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[9px] sm:rounded-[10px] bg-amber-500/12 border border-amber-400/25 flex items-center justify-center text-amber-300 shrink-0">
-                <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              </div>
-            </div>
-            <div>
-              <div className="text-[28px] sm:text-[40px] font-semibold leading-none tracking-[-0.03em] text-amber-300 font-figure-inter">
-                <CountUp value={pendingPaymentsClients.length} />
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-[13px] text-[#9CA1AD]">
-                <span className="text-amber-300/90">Belum lunas</span>
-                <span className="hidden sm:inline">·</span>
-                <span className="hidden sm:inline">Status DP</span>
-              </div>
-            </div>
-          </button>
-        </div>
-
-        {/* Card 3: Active Editing */}
-        <div className="cd-tray flex min-w-0">
-          <button
-            type="button"
-            data-no-scale
-            onClick={() => scrollToSection('editing-monitor')}
-            className="cd-card w-full min-w-0 text-left p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4 hover:border-[#C5A572]/40 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#9CA1AD] truncate">
-                Editing
-              </span>
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[9px] sm:rounded-[10px] bg-[#C5A572]/12 border border-[#C5A572]/25 flex items-center justify-center text-[#D8B884] shrink-0">
-                <PenLine className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
-              </div>
-            </div>
-            <div>
-              <div className="text-[28px] sm:text-[40px] font-semibold leading-none tracking-[-0.03em] text-[#F6F1E6] font-figure-inter">
-                <CountUp value={activeEditing.length} />
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-[13px] text-[#9CA1AD]">
-                <span>{editingDeadlinesNear.length} dekat SLA</span>
-                <span className="hidden sm:inline">·</span>
-                <span className="hidden sm:inline text-[#D8B884]">Max 10 hari</span>
-              </div>
-            </div>
-          </button>
+          </section>
         </div>
       </div>
 
