@@ -407,6 +407,8 @@ export default function App() {
         notifications={store.notifications}
         onNotificationClick={handleNotificationClick}
         onMarkAllNotificationsRead={store.markAllNotificationsRead}
+        onDeleteNotification={store.deleteNotification}
+        onClearAllNotifications={store.clearAllNotifications}
         onAdminLogout={handleAdminLogout}
         syncStatus={store.syncStatus}
         syncError={store.syncError}
