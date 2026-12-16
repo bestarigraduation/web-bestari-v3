@@ -21,13 +21,23 @@ import {
   AlertTriangle,
   HelpCircle,
   ExternalLink,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Edit3
 } from 'lucide-react';
-import { ClientBooking, BookingStatus, Transaction, AddOnItem } from '../../types';
+import {
+  ClientBooking,
+  BookingStatus,
+  Transaction,
+  AddOnItem,
+  PackagePlan,
+  ClientChangeRequest,
+  ClientChangeRequestProposal
+} from '../../types';
 import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
 import { useAdminWhatsapp } from '../../utils/adminContact';
 import { downloadInvoicePdf } from '../../utils/invoiceGenerator';
 import { ClientHelpCenter } from './ClientHelpCenter';
+import { ClientEditRequestModal } from './ClientEditRequestModal';
 import { EmberSparks } from '../common/EmberSparks';
 import {
   listDriveFolderImages,
@@ -49,6 +59,7 @@ interface MirroredGalleryFile {
 interface ClientPortalProps {
   clients: ClientBooking[];
   transactions?: Transaction[];
+  packages?: PackagePlan[];
   addons?: AddOnItem[];
   activeClientId?: string;
   initialClientIdQuery?: string;
@@ -58,6 +69,11 @@ interface ClientPortalProps {
   onCompleteFinalAccess: (clientId: string) => void;
   onSubmitFeedback: (clientId: string, rating: number | undefined, comment: string) => void;
   onSkipFeedback: (clientId: string) => void;
+  onRequestClientEdit?: (
+    clientId: string,
+    proposed: ClientChangeRequestProposal,
+    reason: string
+  ) => void;
 }
 
 const PORTAL_STEPS = [
@@ -157,6 +173,7 @@ const writeLoginGuard = (g: { fails: number; lockUntil: number }) => {
 export const ClientPortal: React.FC<ClientPortalProps> = ({
   clients,
   transactions = [],
+  packages = [],
   addons = [],
   activeClientId,
   initialClientIdQuery = '',
@@ -165,9 +182,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   onSubmitPhotoSelection,
   onCompleteFinalAccess,
   onSubmitFeedback,
-  onSkipFeedback
+  onSkipFeedback,
+  onRequestClientEdit
 }) => {
   const adminWaNumber = useAdminWhatsapp();
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [localChangeReq, setLocalChangeReq] = useState<ClientChangeRequest | null>(null);
 
   // Auto-open directly if opened via Admin ("Buka Portal" with activeClientId), otherwise require ID & PIN
   useEffect(() => {
@@ -632,7 +652,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       | 'submit_selection'
       | 'complete_final'
       | 'submit_feedback'
-      | 'skip_feedback',
+      | 'skip_feedback'
+      | 'request_edit',
     payload: Record<string, unknown> = {}
   ) => {
     if (!client) return;
@@ -781,6 +802,75 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     onSkipFeedback(client.id);
     setReviewSkipped(true);
     setReviewSubmitted(false);
+  };
+
+  useEffect(() => {
+    if (!client?.id) {
+      setLocalChangeReq(null);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`bestari_portal_edit_req_${client.id}`);
+      if (!raw) {
+        setLocalChangeReq(null);
+        return;
+      }
+      const saved = JSON.parse(raw) as ClientChangeRequest;
+      // If server data already matches all proposed values, mark as approved locally
+      const p = saved.proposed || {};
+      const allApplied =
+        (!p.photo_date || p.photo_date === client.photo_date) &&
+        (!p.session_time || p.session_time === client.session_time) &&
+        (!p.campus || p.campus === client.campus) &&
+        (p.photo_location === undefined || p.photo_location === (client.photo_location || '')) &&
+        (!p.package_name || p.package_name === client.package_name);
+      if (saved.status === 'pending' && allApplied) {
+        const approvedReq: ClientChangeRequest = { ...saved, status: 'approved' };
+        setLocalChangeReq(approvedReq);
+        localStorage.setItem(`bestari_portal_edit_req_${client.id}`, JSON.stringify(approvedReq));
+      } else {
+        setLocalChangeReq(saved);
+      }
+    } catch {
+      setLocalChangeReq(null);
+    }
+  }, [
+    client?.id,
+    client?.photo_date,
+    client?.session_time,
+    client?.campus,
+    client?.photo_location,
+    client?.package_name
+  ]);
+
+  const activeChangeRequest: ClientChangeRequest | undefined =
+    client?.fg_workflow?.change_request || localChangeReq || undefined;
+
+  const handleSubmitEditRequest = (
+    proposed: ClientChangeRequestProposal,
+    reason: string
+  ) => {
+    if (!client) return;
+    const nowIso = new Date().toISOString();
+    const pendingReq: ClientChangeRequest = {
+      id: `creq-${Date.now()}`,
+      status: 'pending',
+      requested_at: nowIso,
+      reason: reason || undefined,
+      proposed
+    };
+    setLocalChangeReq(pendingReq);
+    try {
+      localStorage.setItem(`bestari_portal_edit_req_${client.id}`, JSON.stringify(pendingReq));
+    } catch {
+      // ignore storage quota
+    }
+    void syncPortalActionToServer('request_edit', {
+      comment: JSON.stringify({ reason, proposed })
+    });
+    if (onRequestClientEdit) {
+      onRequestClientEdit(client.id, proposed, reason);
+    }
   };
 
   // 1. MANDATORY LOGIN SCREEN (No demo bypass, no auto-login)
@@ -948,6 +1038,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {currentStep < 6 && (
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="px-3 py-1.5 text-xs font-semibold text-[#F6F1E6] bg-[#1A202E] hover:bg-[#232A3C] border border-[#C5A572]/45 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-[#C5A572]" />
+                <span>Edit Data</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -1031,6 +1132,80 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 space-y-8">
+        {/* Status Pengajuan Edit Data Klien */}
+        {activeChangeRequest && (
+          <div
+            className={`rounded-2xl p-4 sm:p-5 border text-xs space-y-2 ${
+              activeChangeRequest.status === 'pending'
+                ? 'bg-amber-950/35 border-amber-500/40 text-amber-100'
+                : activeChangeRequest.status === 'approved'
+                ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-100'
+                : 'bg-rose-950/40 border-rose-500/40 text-rose-100'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="font-bold text-sm">
+                {activeChangeRequest.status === 'pending' &&
+                  'Pengajuan Perubahan Data Sedang Ditinjau Admin'}
+                {activeChangeRequest.status === 'approved' &&
+                  'Pengajuan Perubahan Data Disetujui (ACC)'}
+                {activeChangeRequest.status === 'rejected' &&
+                  'Pengajuan Perubahan Data Ditolak Admin'}
+              </div>
+              {activeChangeRequest.status !== 'pending' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalChangeReq(null);
+                    try {
+                      localStorage.removeItem(`bestari_portal_edit_req_${client.id}`);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="text-[11px] opacity-75 hover:opacity-100 underline cursor-pointer shrink-0"
+                >
+                  Tutup
+                </button>
+              )}
+            </div>
+            <p className="opacity-90 leading-relaxed">
+              {activeChangeRequest.status === 'pending' &&
+                'Admin Bestari sedang mengecek ketersediaan fotografer dan jadwal terbaru. Data resmi Anda akan diperbarui otomatis setelah disetujui.'}
+              {activeChangeRequest.status === 'approved' &&
+                'Perubahan jadwal/paket Anda sudah disetujui dan diterapkan pada data sesi foto di bawah.'}
+              {activeChangeRequest.status === 'rejected' &&
+                'Mohon maaf, pengajuan perubahan belum dapat disetujui sehingga jadwal/paket Anda tetap mengikuti data sebelumnya.'}
+            </p>
+            {activeChangeRequest.admin_note && (
+              <div className="pt-1 text-[11px] font-medium">
+                Catatan Admin: <span className="font-normal">{activeChangeRequest.admin_note}</span>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 pt-1 text-[11px]">
+              {activeChangeRequest.proposed.photo_date && (
+                <span className="px-2.5 py-1 rounded-lg bg-black/25 border border-white/10">
+                  Tanggal diajukan: {formatDateIndo(activeChangeRequest.proposed.photo_date)}
+                </span>
+              )}
+              {activeChangeRequest.proposed.session_time && (
+                <span className="px-2.5 py-1 rounded-lg bg-black/25 border border-white/10">
+                  Jam: {activeChangeRequest.proposed.session_time}
+                </span>
+              )}
+              {activeChangeRequest.proposed.package_name && (
+                <span className="px-2.5 py-1 rounded-lg bg-black/25 border border-white/10">
+                  Paket: {activeChangeRequest.proposed.package_name}
+                </span>
+              )}
+              {activeChangeRequest.proposed.campus && (
+                <span className="px-2.5 py-1 rounded-lg bg-black/25 border border-white/10">
+                  Kampus: {activeChangeRequest.proposed.campus}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {/* STAGE 1: "01 Booking Confirmed" */}
         {currentStep === 1 && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1798,6 +1973,15 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             'Belum terkirim. Jangan tutup halaman ini; akan dicoba lagi otomatis saat koneksi pulih.'}
         </div>
       )}
+
+      {/* Edit Data Request Modal */}
+      <ClientEditRequestModal
+        isOpen={isEditModalOpen}
+        client={client}
+        packages={packages}
+        onClose={() => setIsEditModalOpen(false)}
+        onSubmit={handleSubmitEditRequest}
+      />
 
       {/* Lightbox Modal */}
       {lightboxImage && (

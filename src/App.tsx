@@ -339,6 +339,8 @@ export default function App() {
             }
           );
         }}
+        packages={store.packages}
+        onRequestClientEdit={store.submitClientChangeRequest}
       />
     );
   }
@@ -470,6 +472,8 @@ export default function App() {
               onDriveSignIn={store.connectGoogleDrive}
               onDriveSignOut={store.disconnectGoogleDrive}
               onUpdateClient={store.updateClient}
+              onApproveChangeRequest={store.approveClientChangeRequest}
+              onRejectChangeRequest={store.rejectClientChangeRequest}
               onDeleteClient={store.deleteClient}
               onFinishEditingAndOpenFinalAccess={store.finishEditingAndOpenFinalAccess}
               onVerifyFullPayment={store.verifyFullPayment}

@@ -110,6 +110,26 @@ export interface CalendarEventRef {
   synced_at: string;
 }
 
+export interface ClientChangeRequestProposal {
+  photo_date?: string;
+  session_time?: string;
+  campus?: string;
+  photo_location?: string;
+  package_name?: string;
+  notes?: string;
+}
+
+export interface ClientChangeRequest {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requested_at: string;
+  reason?: string;
+  proposed: ClientChangeRequestProposal;
+  previous?: ClientChangeRequestProposal;
+  reviewed_at?: string;
+  admin_note?: string;
+}
+
 export interface FgWorkflowState {
   raw?: RawUploadState;
   gcal_session?: CalendarEventRef;
@@ -117,6 +137,10 @@ export interface FgWorkflowState {
   calendar_error?: string;
   /** Penguncian izin folder Drive (tahap 03) gagal dan perlu dicoba lagi. */
   drive_lock_pending?: boolean;
+  /** Pemindahan folder Drive ke path tanggal baru tertunda (mis. saat Drive belum terhubung). */
+  drive_move_pending?: boolean;
+  /** Pengajuan perubahan data (reschedule/ganti paket) dari Portal Klien yang menunggu review Admin. */
+  change_request?: ClientChangeRequest;
 }
 
 export interface BookingRequest {

@@ -45,7 +45,8 @@ export interface PortalSubmissionDoc {
     | 'submit_selection'
     | 'complete_final'
     | 'submit_feedback'
-    | 'skip_feedback';
+    | 'skip_feedback'
+    | 'request_edit';
   selected_ids?: string[];
   rating?: number;
   comment?: string;
@@ -882,7 +883,7 @@ export async function submitPortalActionToSupabase(params: {
       typeof params.rating === 'number' && params.rating >= 1 && params.rating <= 5
         ? Math.round(params.rating)
         : undefined,
-    comment: params.comment ? params.comment.slice(0, 600) : undefined,
+    comment: params.comment ? params.comment.slice(0, 2000) : undefined,
     created_at: new Date().toISOString()
   });
 

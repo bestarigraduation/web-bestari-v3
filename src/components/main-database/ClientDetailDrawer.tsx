@@ -67,6 +67,8 @@ interface ClientDetailDrawerProps {
   isDriveConnected: boolean;
   onClose: () => void;
   onUpdateClient: (clientId: string, updates: Partial<ClientBooking>) => void;
+  onApproveChangeRequest?: (clientId: string, adminNote?: string) => void;
+  onRejectChangeRequest?: (clientId: string, adminNote?: string) => void;
   onDeleteClient: (clientId: string) => void;
   onFinishEditingAndOpenFinalAccess: (clientId: string) => void;
   onVerifyFullPayment: (
@@ -91,6 +93,8 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   isDriveConnected,
   onClose,
   onUpdateClient,
+  onApproveChangeRequest,
+  onRejectChangeRequest,
   onDeleteClient,
   onFinishEditingAndOpenFinalAccess,
   onVerifyFullPayment,
@@ -114,6 +118,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   const [pelunasanFeedback, setPelunasanFeedback] = useState<string | null>(null);
   const [confirmSendDrive, setConfirmSendDrive] = useState(false);
   const [isSendingDrive, setIsSendingDrive] = useState(false);
+  const [changeReqAdminNote, setChangeReqAdminNote] = useState('');
 
   // Full Admin Edit Mode state
   const [isEditingClient, setIsEditingClient] = useState(false);
@@ -397,6 +402,172 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:p-5 space-y-5">
+        {/* Admin Review Banner: Pengajuan Edit Data dari Portal Klien */}
+        {client.fg_workflow?.change_request?.status === 'pending' && (
+          <div className="rounded-2xl bg-amber-950/35 border border-amber-500/45 p-4 space-y-3 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 text-amber-200 font-bold text-sm">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Pengajuan Perubahan Data dari Klien</span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 text-[10px] font-bold uppercase">
+                Perlu Crosscheck
+              </span>
+            </div>
+
+            {client.fg_workflow.change_request.reason && (
+              <div className="p-2.5 rounded-xl bg-black/30 border border-white/[0.08] text-amber-100/90">
+                <span className="font-semibold text-amber-300">Alasan Klien: </span>
+                {client.fg_workflow.change_request.reason}
+              </div>
+            )}
+
+            <div className="space-y-1.5 bg-black/25 rounded-xl p-3 border border-white/[0.08]">
+              {client.fg_workflow.change_request.proposed.photo_date && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#9CA1AD]">Tanggal Foto</span>
+                  <span className="font-semibold text-[#F6F1E6]">
+                    <span className="line-through text-[#7E8596] mr-1.5">
+                      {formatDateIndo(client.photo_date)}
+                    </span>
+                    &rarr; {formatDateIndo(client.fg_workflow.change_request.proposed.photo_date)}
+                  </span>
+                </div>
+              )}
+              {client.fg_workflow.change_request.proposed.session_time && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#9CA1AD]">Jam Sesi</span>
+                  <span className="font-semibold text-[#F6F1E6]">
+                    <span className="line-through text-[#7E8596] mr-1.5">
+                      {client.session_time}
+                    </span>
+                    &rarr; {client.fg_workflow.change_request.proposed.session_time}
+                  </span>
+                </div>
+              )}
+              {client.fg_workflow.change_request.proposed.campus && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#9CA1AD]">Kampus</span>
+                  <span className="font-semibold text-[#F6F1E6]">
+                    <span className="line-through text-[#7E8596] mr-1.5">{client.campus}</span>
+                    &rarr; {client.fg_workflow.change_request.proposed.campus}
+                  </span>
+                </div>
+              )}
+              {client.fg_workflow.change_request.proposed.photo_location !== undefined && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#9CA1AD]">Lokasi / Spot</span>
+                  <span className="font-semibold text-[#F6F1E6]">
+                    <span className="line-through text-[#7E8596] mr-1.5">
+                      {client.photo_location || '-'}
+                    </span>
+                    &rarr; {client.fg_workflow.change_request.proposed.photo_location || '-'}
+                  </span>
+                </div>
+              )}
+              {client.fg_workflow.change_request.proposed.package_name && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#9CA1AD]">Paket</span>
+                  <span className="font-semibold text-[#F6F1E6]">
+                    <span className="line-through text-[#7E8596] mr-1.5">
+                      {client.package_name}
+                    </span>
+                    &rarr; {client.fg_workflow.change_request.proposed.package_name}
+                  </span>
+                </div>
+              )}
+              {client.fg_workflow.change_request.proposed.notes !== undefined && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[#9CA1AD] shrink-0">Catatan</span>
+                  <span className="font-semibold text-[#F6F1E6] text-right">
+                    {client.fg_workflow.change_request.proposed.notes || '-'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <p className="text-[11px] text-amber-200/80 leading-relaxed">
+              Jika disetujui (ACC) dan tanggal/kampus berubah, folder Google Drive klien (beserta JPG, Edited Photos, RAW, &amp; Announcement) akan otomatis dipindahkan ke path tanggal baru tanpa mengubah link Drive.
+            </p>
+
+            <input
+              type="text"
+              value={changeReqAdminNote}
+              onChange={e => setChangeReqAdminNote(e.target.value)}
+              placeholder="Catatan Admin / alasan penolakan (opsional)..."
+              className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#0B0D12] border border-white/[0.12] text-[#F2F1ED] text-xs focus:border-[#C5A572] outline-none"
+            />
+
+            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onApproveChangeRequest?.(client.id, changeReqAdminNote);
+                  setChangeReqAdminNote('');
+                }}
+                className="min-h-[42px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Setujui (ACC)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onRejectChangeRequest?.(client.id, changeReqAdminNote);
+                  setChangeReqAdminNote('');
+                }}
+                className="min-h-[42px] px-3 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-rose-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>Tolak</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Ringkasan Keputusan Pengajuan Perubahan Terakhir + Quick WA */}
+        {client.fg_workflow?.change_request &&
+          client.fg_workflow.change_request.status !== 'pending' && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 border text-xs flex items-center justify-between gap-2 ${
+                client.fg_workflow.change_request.status === 'approved'
+                  ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
+                  : 'bg-rose-950/30 border-rose-500/30 text-rose-200'
+              }`}
+            >
+              <span className="truncate">
+                {client.fg_workflow.change_request.status === 'approved'
+                  ? 'Pengajuan perubahan klien terakhir: Disetujui (ACC)'
+                  : 'Pengajuan perubahan klien terakhir: Ditolak'}
+                {client.fg_workflow.change_request.admin_note
+                  ? ` · ${client.fg_workflow.change_request.admin_note}`
+                  : ''}
+              </span>
+              {client.phone && (
+                <a
+                  href={buildWhatsAppLink(
+                    client.phone,
+                    client.fg_workflow.change_request.status === 'approved'
+                      ? `Halo Kak ${client.client_name}, pengajuan perubahan data sesi foto (${client.order_id}) sudah kami SETUJUI (ACC) ya Kak. Data terbaru sudah diperbarui di Client Portal.${
+                          client.fg_workflow.change_request.admin_note
+                            ? ` Catatan: ${client.fg_workflow.change_request.admin_note}`
+                            : ''
+                        }`
+                      : `Halo Kak ${client.client_name}, mohon maaf pengajuan perubahan data sesi foto (${client.order_id}) belum dapat kami setujui.${
+                          client.fg_workflow.change_request.admin_note
+                            ? ` Alasan: ${client.fg_workflow.change_request.admin_note}.`
+                            : ''
+                        } Silakan balas chat ini agar kita cari solusi jadwal/paket terbaik ya Kak.`
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0 font-semibold underline hover:text-white"
+                >
+                  Kabari WA
+                </a>
+              )}
+            </div>
+          )}
         {/* ================================================================
             ADMIN EDIT CLIENT DATA FORM (Poin 4)
            ================================================================ */}

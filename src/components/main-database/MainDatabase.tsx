@@ -56,6 +56,8 @@ interface MainDatabaseProps {
   onDriveSignIn: () => void;
   onDriveSignOut: () => void;
   onUpdateClient: (clientId: string, updates: Partial<ClientBooking>) => void;
+  onApproveChangeRequest?: (clientId: string, adminNote?: string) => void;
+  onRejectChangeRequest?: (clientId: string, adminNote?: string) => void;
   onDeleteClient: (clientId: string) => void;
   onFinishEditingAndOpenFinalAccess: (clientId: string) => void;
   onVerifyFullPayment: (
@@ -105,6 +107,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   onDriveSignIn,
   onDriveSignOut,
   onUpdateClient,
+  onApproveChangeRequest,
+  onRejectChangeRequest,
   onDeleteClient,
   onFinishEditingAndOpenFinalAccess,
   onVerifyFullPayment,
@@ -1306,6 +1310,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
             if (onClearSelectedClient) onClearSelectedClient();
           }}
           onUpdateClient={onUpdateClient}
+          onApproveChangeRequest={onApproveChangeRequest}
+          onRejectChangeRequest={onRejectChangeRequest}
           onDeleteClient={clientId => {
             onDeleteClient(clientId);
             setActiveClientId(null);
