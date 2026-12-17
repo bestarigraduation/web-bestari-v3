@@ -21,6 +21,7 @@ import { AddOnItem, BookingRequest, PackagePlan, Region } from '../../types';
 import { BookingFaq } from './BookingFaq';
 import { parseStartMinutes } from '../../utils/sessionHours';
 import { formatRupiah, formatDateIndo } from '../../utils/formatters';
+import { SessionTimePicker } from '../common/SessionTimePicker';
 import {
   fetchPublicCatalogFromFirestore,
   submitPublicBookingToFirestore
@@ -209,7 +210,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         packageId: last.packageId,
         photoDate: last.photoDate,
         photoLocation: last.photoLocation,
-        sessionTime: ''
+        sessionTime: '11:00 - 12:30'
       })
     ]);
     setActiveIdx(sessions.length);
@@ -936,18 +937,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         className="w-full px-0 py-2 bg-transparent border-b border-[#F2F1ED]/25 rounded-none text-[#F2F1ED] font-mono focus:outline-none focus:border-[#C5A572]"
                       />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <label className="text-[#D8C49D] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#C5A572]" />
-                        <span>Jam Sesi</span>
+                        <span>Jam Sesi (WIB)</span>
                       </label>
-                      <input
-                        type="text"
-                        value={sessionTime}
-                        onChange={e => setSessionTime(e.target.value)}
-                        placeholder="08:30 - 10:00"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#F2F1ED]/25 rounded-none text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
-                      />
+                      <SessionTimePicker value={sessionTime} onChange={setSessionTime} />
                     </div>
                   </div>
 

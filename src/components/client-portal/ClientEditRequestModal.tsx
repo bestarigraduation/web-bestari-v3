@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Calendar, Clock, MapPin, Package, FileText, AlertCircle, Send } from 'lucide-react';
 import { ClientBooking, ClientChangeRequestProposal, PackagePlan } from '../../types';
 import { formatRupiah } from '../../utils/formatters';
+import { SessionTimePicker } from '../common/SessionTimePicker';
 
 interface ClientEditRequestModalProps {
   isOpen: boolean;
@@ -137,13 +138,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
                 <Clock className="w-3.5 h-3.5 text-[#C5A572]" />
                 <span>Jam Sesi (WIB)</span>
               </label>
-              <input
-                type="text"
-                value={sessionTime}
-                onChange={e => setSessionTime(e.target.value)}
-                placeholder="Contoh: 08:00 - 10:00"
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0D12] border border-white/[0.12] text-[#F2F1ED] focus:border-[#C5A572] outline-none"
-              />
+              <SessionTimePicker value={sessionTime} onChange={setSessionTime} />
             </div>
           </div>
 

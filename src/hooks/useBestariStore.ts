@@ -3,6 +3,7 @@ import { findOrphanTransactions, isTransactionOfClient } from '../utils/transact
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClientBooking,
+  ClientSessionItem,
   BookingRequest,
   Transaction,
   AddOnItem,
@@ -49,6 +50,7 @@ import {
   getDriveAccessToken,
   uploadInvoicePdfToDriveFolder,
   createStructuredClientDriveFolders,
+  ensureMultiSessionDriveSubfolders,
   moveClientDriveFolderToDatePath,
   isPlaceholderDriveFolder,
   lockClientGallerySubfoldersToViewer,
@@ -1383,6 +1385,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const req = requests.find(r => r.id === requestId);
     if (!req) return null;
 
+    // Jika klien memesan >1 sesi di tanggal yang sama (group_id & photo_date sama), gabungkan jadi 1 ID & 1 PIN!
+    const sameDayGroup =
+      req.group_id && req.photo_date
+        ? requests
+            .filter(
+              r =>
+                r.group_id === req.group_id &&
+                r.photo_date === req.photo_date &&
+                r.status !== 'expired' &&
+                r.status !== 'confirmed'
+            )
+            .sort((a, b) => (a.session_no || 0) - (b.session_no || 0))
+        : [req];
+    const targetReqs = sameDayGroup.length > 1 ? sameDayGroup : [req];
+    const isMultiSession = targetReqs.length > 1;
+
     // Tahun database mengikuti tahun tanggal foto klien (otomatis membuat bagian tahun baru bila belum ada)
     const photoYear = req.photo_date ? Number(String(req.photo_date).slice(0, 4)) : NaN;
     const targetYear =
@@ -1403,18 +1421,72 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }
     const newOrderId = generateBookingId(nextSeq, bookingDateStr);
     const pin = generatePinFromDate(bookingDateStr);
-    const pkg = packages.find(p => p.id === req.package_id) || {
-      name: req.package_name,
-      price: 325000,
-      edit_quota: 30
-    };
-
     const client3DigitId = String(nextSeq).padStart(3, '0');
 
+    const resolvePkg = (r: BookingRequest) =>
+      packages.find(p => p.id === r.package_id) || {
+        name: r.package_name,
+        price: r.package_price || 325000,
+        edit_quota: 30
+      };
+
+    const sessionItems: ClientSessionItem[] | undefined = isMultiSession
+      ? targetReqs.map((r, idx) => {
+          const rPkg = resolvePkg(r);
+          const rAddonQuota = (r.selected_addons || []).reduce((sum, addonName) => {
+            const matched = addons.find(a => a.name === addonName);
+            return sum + (matched?.edit_quota_addition || 0);
+          }, 0);
+          return {
+            id: `s${idx + 1}`,
+            session_no: idx + 1,
+            package_id: r.package_id,
+            package_name: r.package_name,
+            package_price: rPkg.price,
+            edit_quota: rPkg.edit_quota + rAddonQuota,
+            selected_addons: r.selected_addons || [],
+            session_time: r.session_time || '10:00 - 11:30',
+            photo_location: r.photo_location || `Kampus ${r.campus}`,
+            photographer: 'Belum Ditugaskan',
+            notes: r.notes || '',
+            file_uploaded: false
+          };
+        })
+      : undefined;
+
+    const primaryPkg = resolvePkg(req);
     const extraAddonQuota = (req.selected_addons || []).reduce((sum, addonName) => {
       const matched = addons.find(a => a.name === addonName);
       return sum + (matched?.edit_quota_addition || 0);
     }, 0);
+
+    const combinedPackageName = isMultiSession
+      ? targetReqs.map(r => r.package_name).join(' + ')
+      : req.package_name;
+    const combinedPackagePrice = isMultiSession
+      ? targetReqs.reduce((s, r) => s + resolvePkg(r).price, 0)
+      : primaryPkg.price;
+    const combinedTotalPrice = isMultiSession
+      ? targetReqs.reduce((s, r) => s + (r.total_price || resolvePkg(r).price), 0)
+      : req.total_price || primaryPkg.price;
+    const combinedEditQuota = isMultiSession && sessionItems
+      ? sessionItems.reduce((s, item) => s + item.edit_quota, 0)
+      : primaryPkg.edit_quota + extraAddonQuota;
+    const combinedAddons = Array.from(
+      new Set(targetReqs.flatMap(r => r.selected_addons || []))
+    );
+    const combinedSessionTime = isMultiSession
+      ? targetReqs.map(r => r.session_time || '10:00 - 11:30').join(' & ')
+      : req.session_time || '10:00 - 11:30';
+    const combinedLocation = isMultiSession
+      ? Array.from(new Set(targetReqs.map(r => r.photo_location || `Kampus ${r.campus}`))).join(' / ')
+      : req.photo_location || `Kampus ${req.campus}`;
+    const combinedNotes = isMultiSession
+      ? targetReqs
+          .map((r, idx) => (r.notes ? `Sesi ${idx + 1}: ${r.notes}` : ''))
+          .filter(Boolean)
+          .join(' | ')
+      : req.notes || '';
 
     const draftForPath: ClientBooking = {
       id: `c-${Date.now()}`,
@@ -1425,16 +1497,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       status: 'confirmed',
       booking_date: bookingDateStr,
       photo_date: req.photo_date || '',
-      session_time: req.session_time || '10:00 - 11:30',
+      session_time: combinedSessionTime,
       region_id: req.region,
       package_id: req.package_id,
-      package_name: req.package_name,
-      package_price: pkg.price,
-      total_price: req.total_price || pkg.price,
-      selected_addons: req.selected_addons || [],
+      package_name: combinedPackageName,
+      package_price: combinedPackagePrice,
+      total_price: combinedTotalPrice,
+      selected_addons: combinedAddons,
       client_name: req.client_name,
       campus: req.campus,
-      photo_location: req.photo_location || `Kampus ${req.campus}`,
+      photo_location: combinedLocation,
       photographer: 'Belum Ditugaskan',
       phone: req.phone,
       instagram: req.instagram || '',
@@ -1443,15 +1515,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       file_uploaded: false,
       selection_submitted: false,
       editing_finished: false,
-      notes: req.notes || '',
+      notes: combinedNotes,
       drive_folder_url: `https://drive.google.com/drive/folders/bestari-2027-${encodeURIComponent(
         req.client_name
       )}`,
       drive_folder_id: `folder_${newOrderId}`,
-      edit_quota: pkg.edit_quota + extraAddonQuota,
+      edit_quota: combinedEditQuota,
       portal_pin_hash: `hash_${pin}`,
       portal_pin_display: pin,
       unique_token: `token_${Math.random().toString(36).substring(2, 10)}`,
+      sessions: sessionItems,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -1472,12 +1545,15 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       amount: 100000,
       payment_method: 'Transfer Bank (Verified)',
       status: 'verified',
-      admin_notes: 'DP Booking awal diverifikasi otomatis saat konfirmasi',
+      admin_notes: isMultiSession
+        ? `DP Booking gabungan (${targetReqs.length} sesi di hari yang sama) diverifikasi otomatis`
+        : 'DP Booking awal diverifikasi otomatis saat konfirmasi',
       created_at: new Date().toISOString()
     };
 
+    const removedReqIds = new Set(targetReqs.map(r => r.id));
     setClients(prev => [newClient, ...prev]);
-    setRequests(prev => prev.filter(r => r.id !== requestId));
+    setRequests(prev => prev.filter(r => !removedReqIds.has(r.id)));
     setTransactions(prev => [dpTx, ...prev]);
 
     addLog({
@@ -1485,7 +1561,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       event_type: 'state_transition',
       from_status: 'booking_request',
       to_status: 'confirmed',
-      details: `Status changed from Booking Request to Booking Confirmed (PIN Portal: ${pin})`,
+      details: isMultiSession
+        ? `Status changed from ${targetReqs.length} Booking Requests (hari sama) menjadi 1 Booking Confirmed (PIN Portal: ${pin})`
+        : `Status changed from Booking Request to Booking Confirmed (PIN Portal: ${pin})`,
       order_id: newOrderId,
       client_id: newClient.id,
       client_name: newClient.client_name
@@ -1600,6 +1678,37 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       void moveClientDriveFolderIfNeeded(clientId, {
         ...mergedClient,
         drive_folder_path: nextDrivePath
+      });
+    }
+
+    if (
+      Array.isArray(mergedClient.sessions) &&
+      mergedClient.sessions.length > 1 &&
+      mergedClient.sessions.some(s => !s.drive_jpg_subfolder_url || !s.drive_raw_subfolder_url) &&
+      getDriveAccessToken()
+    ) {
+      void ensureMultiSessionDriveSubfolders(mergedClient).then(subs => {
+        if (!subs.length) return;
+        setClients(prev =>
+          prev.map(c => {
+            if (c.id !== clientId || !Array.isArray(c.sessions)) return c;
+            return {
+              ...c,
+              sessions: c.sessions.map(s => {
+                const hit = subs.find(x => x.sessionNo === s.session_no);
+                if (!hit) return s;
+                return {
+                  ...s,
+                  drive_jpg_subfolder_id: hit.jpgId,
+                  drive_jpg_subfolder_url: hit.jpgUrl,
+                  drive_raw_subfolder_id: hit.rawId,
+                  drive_raw_subfolder_url: hit.rawUrl
+                };
+              }),
+              updated_at: new Date().toISOString()
+            };
+          })
+        );
       });
     }
 
@@ -2133,22 +2242,36 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const nowIso = new Date().toISOString();
     if (res.ok && res.clientFolderUrl) {
       setClients(prev =>
-        prev.map(c =>
-          c.id === clientId
-            ? {
-                ...c,
-                drive_folder_url: res.clientFolderUrl,
-                drive_folder_id: res.clientFolderId,
-                drive_jpg_folder_url: res.jpgFolderUrl,
-                drive_edited_folder_url: res.editedFolderUrl,
-                drive_announcement_folder_url: res.announcementFolderUrl,
-                drive_raw_folder_url: res.rawFolderUrl,
-                drive_folder_path: res.fullPath,
-                drive_announcement_mirrored_count: res.mirroredCount,
-                updated_at: nowIso
-              }
-            : c
-        )
+        prev.map(c => {
+          if (c.id !== clientId) return c;
+          const nextSessions =
+            Array.isArray(c.sessions) && res.sessionSubfolders?.length
+              ? c.sessions.map(s => {
+                  const sub = res.sessionSubfolders?.find(x => x.sessionNo === s.session_no);
+                  if (!sub) return s;
+                  return {
+                    ...s,
+                    drive_jpg_subfolder_id: sub.jpgId,
+                    drive_jpg_subfolder_url: sub.jpgUrl,
+                    drive_raw_subfolder_id: sub.rawId,
+                    drive_raw_subfolder_url: sub.rawUrl
+                  };
+                })
+              : c.sessions;
+          return {
+            ...c,
+            drive_folder_url: res.clientFolderUrl,
+            drive_folder_id: res.clientFolderId,
+            drive_jpg_folder_url: res.jpgFolderUrl,
+            drive_edited_folder_url: res.editedFolderUrl,
+            drive_announcement_folder_url: res.announcementFolderUrl,
+            drive_raw_folder_url: res.rawFolderUrl,
+            drive_folder_path: res.fullPath,
+            drive_announcement_mirrored_count: res.mirroredCount,
+            sessions: nextSessions,
+            updated_at: nowIso
+          };
+        })
       );
 
       addLog({

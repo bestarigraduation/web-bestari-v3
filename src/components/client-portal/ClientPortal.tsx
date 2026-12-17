@@ -245,8 +245,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   // Live Google Drive JPG subfolder photos + fallback mirrored gallery_files from portal_cards
   const GALLERY_PAGE_SIZE = 40;
   const [drivePhotos, setDrivePhotos] = useState<
-    Array<{ id: string; title: string; src: string; fullSrc?: string }>
+    Array<{ id: string; title: string; src: string; fullSrc?: string; sessionNo?: number; sessionLabel?: string }>
   >([]);
+  const [activeSessionTab, setActiveSessionTab] = useState<'all' | number>('all');
   const [visiblePhotoCount, setVisiblePhotoCount] = useState<number>(GALLERY_PAGE_SIZE);
   const [photoSearchQuery, setPhotoSearchQuery] = useState('');
   const [showOnlySelected, setShowOnlySelected] = useState(false);
@@ -326,6 +327,53 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       }
 
       setIsLoadingDriveGallery(true);
+
+      const multiSessions =
+        Array.isArray(client.sessions) && client.sessions.length > 1 ? client.sessions : null;
+      const sessionFolders = multiSessions
+        ? multiSessions.filter(s => Boolean(s.drive_jpg_subfolder_url))
+        : [];
+
+      if (sessionFolders.length > 0) {
+        const allResolved: Array<{
+          id: string;
+          title: string;
+          src: string;
+          fullSrc?: string;
+          sessionNo?: number;
+          sessionLabel?: string;
+        }> = [];
+        for (const s of sessionFolders) {
+          const subListing = await listDriveFolderImages(s.drive_jpg_subfolder_url!);
+          if (!active) return;
+          if (subListing.ok && subListing.photos.length > 0) {
+            subListing.photos.forEach((item: DriveGalleryPhoto) => {
+              const fid = extractDriveFileId(item.id);
+              const gridThumb = fid
+                ? buildPublicDriveThumbnailUrl(fid, 400)
+                : item.thumbnailLink || '';
+              const fullThumb = fid
+                ? buildPublicDriveThumbnailUrl(fid, 1200)
+                : item.thumbnailLink || gridThumb;
+              allResolved.push({
+                id: item.code || item.name,
+                title: item.name,
+                src: gridThumb,
+                fullSrc: fullThumb,
+                sessionNo: s.session_no,
+                sessionLabel: `Sesi ${s.session_no} · ${s.package_name}`
+              });
+            });
+          }
+        }
+        if (allResolved.length > 0) {
+          setDrivePhotos(allResolved);
+          setIsUsingLiveDriveGallery(true);
+          setIsLoadingDriveGallery(false);
+          return;
+        }
+      }
+
       const listing = await listDriveFolderImages(targetFolder);
       if (!active) return;
 
@@ -367,6 +415,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     client?.status,
     client?.drive_jpg_folder_url,
     client?.drive_folder_url,
+    client?.sessions,
     serverGalleryFiles
   ]);
 
@@ -376,13 +425,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const filteredPhotoGallery = useMemo(() => {
     const q = photoSearchQuery.trim().toLowerCase();
     return samplePhotoGallery.filter(photo => {
+      if (activeSessionTab !== 'all' && photo.sessionNo !== activeSessionTab) return false;
       if (showOnlySelected && !selectedPhotos.includes(photo.id)) return false;
       if (q && !photo.id.toLowerCase().includes(q) && !photo.title.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [samplePhotoGallery, photoSearchQuery, showOnlySelected, selectedPhotos]);
+  }, [samplePhotoGallery, activeSessionTab, photoSearchQuery, showOnlySelected, selectedPhotos]);
 
   const visiblePhotoGallery = useMemo(
     () => filteredPhotoGallery.slice(0, visiblePhotoCount),
@@ -950,7 +1000,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               Masuk Portal Wisudawan
             </h1>
             <p className="text-xs text-[#9296A0] leading-relaxed">
-              Masukkan <strong>ID Klien (3 angka awal)</strong> dan <strong>PIN 4-digit (tanggal booking DDMM)</strong> yang dikirim oleh Admin Bestari melalui WhatsApp.
+              Masukkan <strong>ID Klien (3 angka awal)</strong> dan <strong>PIN 6-digit (tanggal booking DDMMYY, mis. 120127)</strong> yang dikirim oleh Admin Bestari melalui WhatsApp.
             </p>
           </div>
 
@@ -978,11 +1028,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
             <div className="space-y-1.5">
               <label className="text-[#9296A0] font-semibold uppercase tracking-wider block">
-                PIN Akses 4-Digit (Tanggal Booking DDMM)
+                PIN Akses 6-Digit (Tanggal Booking DDMMYY)
               </label>
               <input
                 type="password"
-                placeholder="Masukkan 4 digit PIN (contoh: 1201)"
+                placeholder="Masukkan 6 digit PIN (contoh: 120127)"
                 maxLength={6}
                 value={inputPin}
                 onChange={e => setInputPin(e.target.value)}
@@ -1531,6 +1581,47 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       : 'Belum ada foto di folder JPG Google Drive'}
                   </div>
                 </div>
+
+                {/* Session Filter Tabs for Multi-Session Clients (JPG 1, JPG 2, ...) */}
+                {Array.isArray(client.sessions) && client.sessions.length > 1 && samplePhotoGallery.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 bg-[#12151D]/90 border border-[#C5A572]/30 rounded-2xl p-2.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSessionTab('all');
+                        setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+                      }}
+                      className={`min-h-[36px] px-3.5 rounded-xl font-semibold border transition-colors cursor-pointer ${
+                        activeSessionTab === 'all'
+                          ? 'bg-[#C5A572] text-[#0B0C0F] border-[#C5A572]'
+                          : 'bg-[#171A20] text-[#D8C49D] border-white/[0.1] hover:border-[#C5A572]/45'
+                      }`}
+                    >
+                      Semua Sesi ({samplePhotoGallery.length})
+                    </button>
+                    {client.sessions.map(s => {
+                      const count = samplePhotoGallery.filter(p => p.sessionNo === s.session_no).length;
+                      const activeTab = activeSessionTab === s.session_no;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveSessionTab(s.session_no);
+                            setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+                          }}
+                          className={`min-h-[36px] px-3.5 rounded-xl font-semibold border transition-colors cursor-pointer ${
+                            activeTab
+                              ? 'bg-[#C5A572] text-[#0B0C0F] border-[#C5A572]'
+                              : 'bg-[#171A20] text-[#E8E5DE] border-white/[0.1] hover:border-[#C5A572]/45'
+                          }`}
+                        >
+                          Sesi {s.session_no} · {s.package_name} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Filter & Search Bar for Large Galleries (500+ Photos) */}
                 {samplePhotoGallery.length > 0 && (

@@ -421,6 +421,13 @@ export interface ProvisionClientDriveResult {
   rawFolderUrl?: string;
   fullPath?: string;
   mirroredCount?: number;
+  sessionSubfolders?: Array<{
+    sessionNo: number;
+    jpgId: string;
+    jpgUrl: string;
+    rawId: string;
+    rawUrl: string;
+  }>;
   errorMessage?: string;
 }
 
@@ -516,6 +523,33 @@ export async function createStructuredClientDriveFolders({
     const toFolderUrl = (id: string, webViewLink?: string) =>
       webViewLink || `https://drive.google.com/drive/folders/${id}`;
 
+    // Bila klien memiliki >1 sesi di hari yang sama, buat subfolder JPG 1, JPG 2, ... dan RAW 1, RAW 2, ...
+    const sessionSubfolders: Array<{
+      sessionNo: number;
+      jpgId: string;
+      jpgUrl: string;
+      rawId: string;
+      rawUrl: string;
+    }> = [];
+    if (Array.isArray(client.sessions) && client.sessions.length > 1) {
+      for (const s of client.sessions) {
+        const no = s.session_no;
+        const { folder: jpgSub } = await findOrCreateFolder(jpgFolder.id, `JPG ${no}`, accessToken);
+        const { folder: rawSub } = await findOrCreateFolder(rawFolder.id, `RAW ${no}`, accessToken);
+        await Promise.all([
+          setDriveAnyonePermission(jpgSub.id, 'writer', accessToken),
+          setDriveAnyonePermission(rawSub.id, 'writer', accessToken)
+        ]);
+        sessionSubfolders.push({
+          sessionNo: no,
+          jpgId: jpgSub.id,
+          jpgUrl: toFolderUrl(jpgSub.id, jpgSub.webViewLink),
+          rawId: rawSub.id,
+          rawUrl: toFolderUrl(rawSub.id, rawSub.webViewLink)
+        });
+      }
+    }
+
     return {
       ok: true,
       clientFolderId: clientFolder.id,
@@ -525,7 +559,8 @@ export async function createStructuredClientDriveFolders({
       announcementFolderUrl: toFolderUrl(announcementFolder.id, announcementFolder.webViewLink),
       rawFolderUrl: toFolderUrl(rawFolder.id, rawFolder.webViewLink),
       fullPath: parts.fullPath,
-      mirroredCount
+      mirroredCount,
+      sessionSubfolders: sessionSubfolders.length > 0 ? sessionSubfolders : undefined
     };
   } catch (err) {
     return {
@@ -1049,4 +1084,60 @@ export async function listDriveFolderFileNames(folderId: string): Promise<string
     pageToken = data.nextPageToken;
   }
   return names;
+}
+
+/** Pastikan subfolder JPG 1, JPG 2, ... dan RAW 1, RAW 2, ... tersedia untuk klien multi-sesi. */
+export async function ensureMultiSessionDriveSubfolders(
+  client: Pick<ClientBooking, 'drive_folder_url' | 'drive_jpg_folder_url' | 'drive_raw_folder_url' | 'sessions'>
+): Promise<
+  Array<{
+    sessionNo: number;
+    jpgId: string;
+    jpgUrl: string;
+    rawId: string;
+    rawUrl: string;
+  }>
+> {
+  const accessToken = getDriveAccessToken();
+  if (!accessToken || !Array.isArray(client.sessions) || client.sessions.length <= 1) return [];
+
+  const jpgRootId = await resolveClientSubfolderId(
+    { drive_folder_url: client.drive_folder_url, subfolderUrl: client.drive_jpg_folder_url },
+    ['jpg', 'raw / jpg']
+  );
+  const rawRootId = await resolveClientSubfolderId(
+    { drive_folder_url: client.drive_folder_url, subfolderUrl: client.drive_raw_folder_url },
+    ['raw']
+  );
+  if (!jpgRootId || !rawRootId) return [];
+
+  const toFolderUrl = (id: string, webViewLink?: string) =>
+    webViewLink || `https://drive.google.com/drive/folders/${id}`;
+
+  const out: Array<{
+    sessionNo: number;
+    jpgId: string;
+    jpgUrl: string;
+    rawId: string;
+    rawUrl: string;
+  }> = [];
+
+  for (const s of client.sessions) {
+    const no = s.session_no;
+    const { folder: jpgSub } = await findOrCreateFolder(jpgRootId, `JPG ${no}`, accessToken);
+    const { folder: rawSub } = await findOrCreateFolder(rawRootId, `RAW ${no}`, accessToken);
+    await Promise.all([
+      setDriveAnyonePermission(jpgSub.id, 'writer', accessToken),
+      setDriveAnyonePermission(rawSub.id, 'writer', accessToken)
+    ]);
+    out.push({
+      sessionNo: no,
+      jpgId: jpgSub.id,
+      jpgUrl: toFolderUrl(jpgSub.id, jpgSub.webViewLink),
+      rawId: rawSub.id,
+      rawUrl: toFolderUrl(rawSub.id, rawSub.webViewLink)
+    });
+  }
+
+  return out;
 }

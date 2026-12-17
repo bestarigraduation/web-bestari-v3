@@ -34,6 +34,7 @@ import {
 import { formatDateIndo, getStatusDetails } from '../../utils/formatters';
 import type { DriveUploadResult } from '../../services/googleDriveAuth';
 import { ClientDetailDrawer } from './ClientDetailDrawer';
+import { DateRangeCalendarFilter } from './DateRangeCalendarFilter';
 import { InvoicePreviewModal } from '../modals/InvoicePreviewModal';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
 
@@ -138,6 +139,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   const [filterPhotographer, setFilterPhotographer] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterPayment, setFilterPayment] = useState<string>('all');
+  const [filterDateStart, setFilterDateStart] = useState<string | null>(null);
+  const [filterDateEnd, setFilterDateEnd] = useState<string | null>(null);
   const [isCrossYearSearch, setIsCrossYearSearch] = useState(false);
 
   // Selected client ID for side panel (derives fresh client object from store)
@@ -157,6 +160,26 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
     }
   }, [selectedClientFromParent]);
 
+  // Reset date range when switching active year
+  React.useEffect(() => {
+    setFilterDateStart(null);
+    setFilterDateEnd(null);
+  }, [selectedYear]);
+
+  // Count sessions per photo_date for visual dots in calendar popover
+  const sessionDateCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    clients.forEach(c => {
+      if (c.status === 'cancelled') return;
+      if (!isCrossYearSearch && c.booking_year !== selectedYear) return;
+      const d = (c.photo_date || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        counts[d] = (counts[d] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [clients, selectedYear, isCrossYearSearch]);
+
   // Extract unique campus, package, FG values
   const campusList = useMemo(() => {
     return Array.from(new Set(clients.map(c => c.campus))).sort();
@@ -167,12 +190,18 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   }, [clients]);
 
   const photographerList = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...photographers,
-        ...clients.map(c => c.photographer).filter(fg => fg && fg.trim() !== '' && fg !== 'Belum Ditugaskan')
-      ])
-    ).sort();
+    const names = new Set<string>(photographers);
+    clients.forEach(c => {
+      if (c.photographer && c.photographer.trim() !== '' && c.photographer !== 'Belum Ditugaskan') {
+        names.add(c.photographer);
+      }
+      c.sessions?.forEach(s => {
+        if (s.photographer && s.photographer.trim() !== '' && s.photographer !== 'Belum Ditugaskan') {
+          names.add(s.photographer);
+        }
+      });
+    });
+    return Array.from(names).sort();
   }, [clients, photographers]);
 
   // Filtered clients list
@@ -181,6 +210,15 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       // Cross year vs single year
       if (!isCrossYearSearch && c.booking_year !== selectedYear) {
         return false;
+      }
+
+      // Photo date single/range calendar filter
+      if (filterDateStart) {
+        const pDate = (c.photo_date || '').trim();
+        const rangeEnd = filterDateEnd || filterDateStart;
+        if (!pDate || pDate < filterDateStart || pDate > rangeEnd) {
+          return false;
+        }
       }
 
       // Region filter
@@ -198,12 +236,15 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         return false;
       }
 
-      // FG filter
+      // FG filter (supports multi-session photographers too)
       if (filterPhotographer !== 'all') {
+        const sessionFgs = (c.sessions || []).map(s => (s.photographer || '').trim());
         const fgVal = (c.photographer || '').trim();
+        const allFgs = sessionFgs.length > 0 ? sessionFgs : [fgVal];
         if (filterPhotographer === '__unassigned__') {
-          if (fgVal !== '' && fgVal !== 'Belum Ditugaskan') return false;
-        } else if (fgVal !== filterPhotographer) {
+          const hasUnassigned = allFgs.some(f => f === '' || f === 'Belum Ditugaskan');
+          if (!hasUnassigned) return false;
+        } else if (!allFgs.includes(filterPhotographer)) {
           return false;
         }
       }
@@ -227,13 +268,15 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       // Global text search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
+        const sessionFgText = (c.sessions || []).map(s => s.photographer || '').join(' ').toLowerCase();
         const match =
           c.client_name.toLowerCase().includes(q) ||
           c.order_id.toLowerCase().includes(q) ||
           c.phone.includes(q) ||
           c.campus.toLowerCase().includes(q) ||
           (c.instagram && c.instagram.toLowerCase().includes(q)) ||
-          (c.photographer || '').toLowerCase().includes(q);
+          (c.photographer || '').toLowerCase().includes(q) ||
+          sessionFgText.includes(q);
         if (!match) return false;
       }
 
@@ -248,6 +291,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
     clients,
     selectedYear,
     isCrossYearSearch,
+    filterDateStart,
+    filterDateEnd,
     filterRegion,
     filterCampus,
     filterPackage,
@@ -265,6 +310,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
     setFilterPhotographer('all');
     setFilterStatus('all');
     setFilterPayment('all');
+    setFilterDateStart(null);
+    setFilterDateEnd(null);
     setIsCrossYearSearch(false);
   };
 
@@ -507,16 +554,29 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
       {/* Filter & Search Bar (Section 6.4) */}
       <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-3.5 sm:p-4 space-y-3">
-        {/* Row 1: Global Search Input */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#9296A0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            aria-label="Cari klien berdasarkan Order ID, nama, kampus, WhatsApp, atau FG"
-            placeholder="Cari Order ID, Nama Klien, Kampus, WA, atau FG..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-full min-h-[44px] sm:min-h-0 pl-10 pr-4 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] placeholder-[#8E95A7] focus:outline-none focus:border-[#C5A572] transition-colors"
+        {/* Row 1: Global Search Input + Visual Date-Range Calendar Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-[#9296A0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              aria-label="Cari klien berdasarkan Order ID, nama, kampus, WhatsApp, atau FG"
+              placeholder="Cari Order ID, Nama Klien, Kampus, WA, atau FG..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full min-h-[44px] sm:min-h-[34px] pl-10 pr-4 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-base sm:text-xs text-[#F2F1ED] placeholder-[#8E95A7] focus:outline-none focus:border-[#C5A572] transition-colors"
+            />
+          </div>
+
+          <DateRangeCalendarFilter
+            selectedYear={selectedYear}
+            startDate={filterDateStart}
+            endDate={filterDateEnd}
+            sessionDateCounts={sessionDateCounts}
+            onChangeRange={(start, end) => {
+              setFilterDateStart(start);
+              setFilterDateEnd(end);
+            }}
           />
         </div>
 

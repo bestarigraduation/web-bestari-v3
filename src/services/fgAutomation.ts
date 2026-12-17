@@ -395,10 +395,91 @@ export async function runFgAutomation(
 
     const effective: ClientBooking = { ...c, fg_workflow: { ...wf, raw: rawState } };
 
+    const multiSessions = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+
     if (!calendarBlocked) {
-      // 3. Acara sesi foto
+      // 3. Acara sesi foto (per sesi bila multi-sesi, agar undangan hanya masuk ke masing-masing FG)
       try {
-        if (sessionShouldBeManaged(c, ctx.today)) {
+        if (multiSessions) {
+          const prevMap = { ...(wf.gcal_sessions || {}) };
+          const nextMap: Record<string, CalendarEventRef> = { ...prevMap };
+          let changed = false;
+
+          if (sessionShouldBeManaged(c, ctx.today)) {
+            for (const s of multiSessions) {
+              const email = calendarEmailFor(ctx.profiles, s.photographer);
+              const existingRef = prevMap[s.id];
+              if (email) {
+                const sessionClient: ClientBooking = {
+                  ...effective,
+                  photographer: s.photographer,
+                  session_time: s.session_time || c.session_time,
+                  package_name: `${s.package_name} (Sesi ${s.session_no}/${multiSessions.length})`,
+                  edit_quota: s.edit_quota || c.edit_quota,
+                  photo_location: s.photo_location || c.photo_location,
+                  notes: s.notes || c.notes,
+                  drive_folder_url: s.drive_jpg_subfolder_url || c.drive_jpg_folder_url || c.drive_folder_url
+                };
+                const baseBody = buildSessionEventBody(sessionClient, email, ctx);
+                const body: CalendarEventBody = {
+                  ...baseBody,
+                  summary: `📸 Sesi ${s.session_no}/${multiSessions.length}: ${c.client_name} · ${c.campus || '-'}`
+                };
+                const sig = simpleHash(JSON.stringify(body));
+                if (!existingRef || existingRef.sig !== sig) {
+                  const eventId =
+                    existingRef?.event_id || buildDeterministicEventId('bgs', `${c.id}-${s.id}`);
+                  // Bila FG diganti, hapus undangan lama dulu sebelum buat baru bila email berbeda
+                  if (existingRef && existingRef.email !== email) {
+                    await deleteCalendarEvent(existingRef.event_id, 'all').catch(() => {});
+                  }
+                  await syncCalendarEvent(
+                    existingRef && existingRef.email === email ? existingRef : undefined,
+                    eventId,
+                    body,
+                    'all'
+                  );
+                  nextMap[s.id] = { event_id: eventId, email, sig, synced_at: nowIso };
+                  changed = true;
+                  res.logs.push({
+                    action: existingRef ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
+                    details: `Acara Sesi ${s.session_no} (${s.session_time}) ${c.client_name} ${
+                      existingRef ? 'diperbarui' : 'dikirim'
+                    } ke ${s.photographer} (${email}).`
+                  });
+                }
+              } else if (existingRef) {
+                await deleteCalendarEvent(existingRef.event_id, 'all');
+                delete nextMap[s.id];
+                changed = true;
+                res.logs.push({
+                  action: 'Acara Calendar Dihapus',
+                  details: `Undangan Sesi ${s.session_no} ${c.client_name} untuk ${existingRef.email} dibatalkan.`
+                });
+              }
+            }
+          } else if (c.status === 'cancelled') {
+            for (const [sid, ref] of Object.entries(prevMap)) {
+              await deleteCalendarEvent(ref.event_id, 'all');
+              delete nextMap[sid];
+              changed = true;
+            }
+          }
+
+          // Bersihkan event legacy single-session bila sebelumnya klien 1 sesi lalu diubah jadi multi-sesi
+          if (wf.gcal_session) {
+            await deleteCalendarEvent(wf.gcal_session.event_id, 'all').catch(() => {});
+            res.workflowRemove = [...(res.workflowRemove || []), 'gcal_session'];
+          }
+
+          if (changed) {
+            res.workflowPatch = {
+              ...(res.workflowPatch || {}),
+              gcal_sessions: nextMap,
+              calendar_error: undefined
+            };
+          }
+        } else if (sessionShouldBeManaged(c, ctx.today)) {
           const email = calendarEmailFor(ctx.profiles, c.photographer);
           if (email) {
             const body = buildSessionEventBody(effective, email, ctx);
@@ -434,36 +515,106 @@ export async function runFgAutomation(
     }
 
     if (!calendarBlocked) {
-      // 4. Tugas RAW seharian yang selalu ada di hari ini sampai RAW lengkap
+      // 4. Tugas RAW seharian (per sesi bila multi-sesi, hanya berisi kode foto milik masing-masing FG)
       try {
-        const active = isRawTaskActive(effective);
-        const email = active ? calendarEmailFor(ctx.profiles, c.photographer) : null;
-        if (active && email) {
-          const body = buildRawEventBody(effective, email, ctx);
-          const sig = simpleHash(JSON.stringify(body));
-          if (!wf.gcal_raw || wf.gcal_raw.sig !== sig) {
-            const eventId = wf.gcal_raw?.event_id || buildDeterministicEventId('bgr', c.id);
-            // Undangan dikirim sekali; pergeseran harian tanpa email agar tidak mengganggu
-            const isNewInvite = !wf.gcal_raw || wf.gcal_raw.email !== email;
-            await syncCalendarEvent(wf.gcal_raw, eventId, body, isNewInvite ? 'all' : 'none');
-            const ref: CalendarEventRef = {
-              event_id: eventId,
-              email,
-              sig,
-              date: ctx.today,
-              synced_at: nowIso
-            };
-            res.workflowPatch = { ...(res.workflowPatch || {}), gcal_raw: ref, calendar_error: undefined };
-            if (isNewInvite) {
-              res.logs.push({
-                action: 'Tugas RAW Dikirim ke Calendar',
-                details: `Tugas upload RAW ${c.client_name} (${c.selected_photo_ids?.length || 0} file) dikirim ke ${c.photographer} (${email}).`
-              });
+        if (multiSessions) {
+          const active = isRawTaskActive(effective);
+          const prevRawMap = { ...(wf.gcal_raw_sessions || {}) };
+          const nextRawMap: Record<string, CalendarEventRef> = { ...prevRawMap };
+          let rawCalChanged = false;
+          const photoSessionMap = wf.selected_photo_sessions || {};
+          const allSelectedCodes = c.selected_photo_ids || [];
+
+          for (const s of multiSessions) {
+            const existingRef = prevRawMap[s.id];
+            // Ambil kode foto milik sesi ini (bila belum ada mapping sesi, kirim semua kode sebagai fallback)
+            const hasSessionMap = Object.keys(photoSessionMap).length > 0;
+            const sessionCodes = hasSessionMap
+              ? allSelectedCodes.filter(code => photoSessionMap[code] === s.session_no)
+              : allSelectedCodes;
+            const email = active && sessionCodes.length > 0 ? calendarEmailFor(ctx.profiles, s.photographer) : null;
+
+            if (active && email && sessionCodes.length > 0) {
+              const sessionClient: ClientBooking = {
+                ...effective,
+                photographer: s.photographer,
+                selected_photo_ids: sessionCodes,
+                drive_raw_folder_url: s.drive_raw_subfolder_url || c.drive_raw_folder_url || c.drive_folder_url,
+                fg_workflow: {
+                  ...wf,
+                  raw: wf.raw_sessions?.[s.id]
+                }
+              };
+              const baseBody = buildRawEventBody(sessionClient, email, ctx);
+              const body: CalendarEventBody = {
+                ...baseBody,
+                summary: `⏳ Upload RAW ${s.session_no}: ${c.client_name} · ${sessionCodes.length} file`
+              };
+              const sig = simpleHash(JSON.stringify(body));
+              if (!existingRef || existingRef.sig !== sig) {
+                const eventId =
+                  existingRef?.event_id || buildDeterministicEventId('bgr', `${c.id}-${s.id}`);
+                const isNewInvite = !existingRef || existingRef.email !== email;
+                await syncCalendarEvent(existingRef, eventId, body, isNewInvite ? 'all' : 'none');
+                nextRawMap[s.id] = {
+                  event_id: eventId,
+                  email,
+                  sig,
+                  date: ctx.today,
+                  synced_at: nowIso
+                };
+                rawCalChanged = true;
+                if (isNewInvite) {
+                  res.logs.push({
+                    action: 'Tugas RAW Dikirim ke Calendar',
+                    details: `Tugas upload RAW ${s.session_no} ${c.client_name} (${sessionCodes.length} file) dikirim ke ${s.photographer} (${email}).`
+                  });
+                }
+              }
+            } else if (existingRef) {
+              await deleteCalendarEvent(existingRef.event_id, 'none');
+              delete nextRawMap[s.id];
+              rawCalChanged = true;
             }
           }
-        } else if (wf.gcal_raw) {
-          await deleteCalendarEvent(wf.gcal_raw.event_id, 'none');
-          res.workflowRemove = [...(res.workflowRemove || []), 'gcal_raw'];
+
+          if (rawCalChanged) {
+            res.workflowPatch = {
+              ...(res.workflowPatch || {}),
+              gcal_raw_sessions: nextRawMap,
+              calendar_error: undefined
+            };
+          }
+        } else {
+          const active = isRawTaskActive(effective);
+          const email = active ? calendarEmailFor(ctx.profiles, c.photographer) : null;
+          if (active && email) {
+            const body = buildRawEventBody(effective, email, ctx);
+            const sig = simpleHash(JSON.stringify(body));
+            if (!wf.gcal_raw || wf.gcal_raw.sig !== sig) {
+              const eventId = wf.gcal_raw?.event_id || buildDeterministicEventId('bgr', c.id);
+              // Undangan dikirim sekali; pergeseran harian tanpa email agar tidak mengganggu
+              const isNewInvite = !wf.gcal_raw || wf.gcal_raw.email !== email;
+              await syncCalendarEvent(wf.gcal_raw, eventId, body, isNewInvite ? 'all' : 'none');
+              const ref: CalendarEventRef = {
+                event_id: eventId,
+                email,
+                sig,
+                date: ctx.today,
+                synced_at: nowIso
+              };
+              res.workflowPatch = { ...(res.workflowPatch || {}), gcal_raw: ref, calendar_error: undefined };
+              if (isNewInvite) {
+                res.logs.push({
+                  action: 'Tugas RAW Dikirim ke Calendar',
+                  details: `Tugas upload RAW ${c.client_name} (${c.selected_photo_ids?.length || 0} file) dikirim ke ${c.photographer} (${email}).`
+                });
+              }
+            }
+          } else if (wf.gcal_raw) {
+            await deleteCalendarEvent(wf.gcal_raw.event_id, 'none');
+            res.workflowRemove = [...(res.workflowRemove || []), 'gcal_raw'];
+          }
         }
       } catch (err) {
         handleCalendarError(err, res);
@@ -481,9 +632,13 @@ export async function runFgAutomation(
 
 /** Hapus acara Calendar milik klien yang dihapus dari database. */
 export async function deleteClientCalendarEvents(c: ClientBooking): Promise<boolean> {
+  const sessionIds = Object.values(c.fg_workflow?.gcal_sessions || {}).map(r => r.event_id);
+  const rawSessionIds = Object.values(c.fg_workflow?.gcal_raw_sessions || {}).map(r => r.event_id);
   const ids = [
     c.fg_workflow?.gcal_session?.event_id,
-    c.fg_workflow?.gcal_raw?.event_id
+    c.fg_workflow?.gcal_raw?.event_id,
+    ...sessionIds,
+    ...rawSessionIds
   ].filter((id): id is string => Boolean(id));
   if (ids.length === 0) return true;
   try {

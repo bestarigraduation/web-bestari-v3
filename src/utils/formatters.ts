@@ -81,11 +81,13 @@ export function generateBookingId(sequence: number, bookingDate: string): string
 }
 
 export function generatePinFromDate(bookingDate: string): string {
-  // Format: DDMM based on booking date
-  const d = new Date(bookingDate);
+  // Format: DDMMYY (6 digit) based on booking date (e.g. 2027-01-12 -> 120127)
+  const d = parseCalendarDate(bookingDate) || new Date(bookingDate);
+  if (isNaN(d.getTime())) return '120127';
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
-  return `${day}${month}`;
+  const yearTwoDigits = String(d.getFullYear()).slice(-2);
+  return `${day}${month}${yearTwoDigits}`;
 }
 
 export function getStatusDetails(status: BookingStatus): {

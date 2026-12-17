@@ -311,9 +311,24 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                       <p className="font-medium text-[#D8C49D]">
                         {req.package_name}
                         {req.session_total && req.session_total > 1 && (
-                          <span className="ml-2 px-1.5 py-0.5 rounded-md bg-[#C5A572]/15 border border-[#C5A572]/40 text-[10px] font-mono font-bold text-[#D8C49D]">
-                            Sesi {req.session_no}/{req.session_total}
-                          </span>
+                          <>
+                            <span className="ml-2 px-1.5 py-0.5 rounded-md bg-[#C5A572]/15 border border-[#C5A572]/40 text-[10px] font-mono font-bold text-[#D8C49D]">
+                              Sesi {req.session_no}/{req.session_total}
+                            </span>
+                            {req.group_id &&
+                              req.photo_date &&
+                              requests.filter(
+                                r =>
+                                  r.group_id === req.group_id &&
+                                  r.photo_date === req.photo_date &&
+                                  r.status !== 'expired' &&
+                                  r.status !== 'confirmed'
+                              ).length > 1 && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-semibold text-emerald-300">
+                                  Gabung 1 ID &amp; 1 PIN
+                                </span>
+                              )}
+                          </>
                         )}
                       </p>
                       <span className="font-mono font-bold text-[#C5A572] shrink-0">

@@ -70,8 +70,29 @@ export interface ClientBooking {
   invoice_drive_error?: string;
   /** Status internal alur kerja FG: pengecekan RAW, acara Google Calendar, antrean kunci folder. */
   fg_workflow?: FgWorkflowState;
+  /** Daftar sesi terpisah untuk klien dengan >1 sesi di hari yang sama (1 ID, 1 PIN, FG per sesi). */
+  sessions?: ClientSessionItem[];
   created_at: string;
   updated_at: string;
+}
+
+export interface ClientSessionItem {
+  id: string; // e.g. 's1', 's2'
+  session_no: number; // 1, 2, ...
+  package_id: string;
+  package_name: string;
+  package_price: number;
+  edit_quota: number;
+  selected_addons?: string[];
+  session_time: string;
+  photo_location: string;
+  photographer: string;
+  notes?: string;
+  file_uploaded?: boolean;
+  drive_jpg_subfolder_url?: string;
+  drive_jpg_subfolder_id?: string;
+  drive_raw_subfolder_url?: string;
+  drive_raw_subfolder_id?: string;
 }
 
 /** Data tambahan tiap fotografer (disimpan per nama FG). */
@@ -134,6 +155,12 @@ export interface FgWorkflowState {
   raw?: RawUploadState;
   gcal_session?: CalendarEventRef;
   gcal_raw?: CalendarEventRef;
+  /** Status per sesi untuk klien multi-sesi (key = session.id mis. 's1', 's2'). */
+  gcal_sessions?: Record<string, CalendarEventRef>;
+  gcal_raw_sessions?: Record<string, CalendarEventRef>;
+  raw_sessions?: Record<string, RawUploadState>;
+  /** Peta kode foto pilihan klien -> nomor sesi (1, 2, dst.) agar tugas RAW terkirim akurat ke masing-masing FG. */
+  selected_photo_sessions?: Record<string, number>;
   calendar_error?: string;
   /** Penguncian izin folder Drive (tahap 03) gagal dan perlu dicoba lagi. */
   drive_lock_pending?: boolean;

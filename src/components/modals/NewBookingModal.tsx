@@ -17,6 +17,7 @@ import {
 import { PackagePlan, AddOnItem, Region } from '../../types';
 import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
 import { useAdminWhatsapp } from '../../utils/adminContact';
+import { SessionTimePicker } from '../common/SessionTimePicker';
 
 interface NewBookingModalProps {
   packages: PackagePlan[];
@@ -56,7 +57,7 @@ export const NewBookingModal: React.FC<NewBookingModalProps> = ({
   const [campus, setCampus] = useState('');
   const [packageId, setPackageId] = useState('');
   const [photoDate, setPhotoDate] = useState('2027-02-12');
-  const [sessionTime, setSessionTime] = useState('15:30 - 17:00 WIB (Golden Hour)');
+  const [sessionTime, setSessionTime] = useState('15:30 - 17:00');
   const [photoLocation, setPhotoLocation] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -520,15 +521,9 @@ export const NewBookingModal: React.FC<NewBookingModalProps> = ({
 
             <div className="space-y-1.5">
               <label className="text-[#666B76] font-semibold uppercase tracking-wider block">
-                Jam Sesi
+                Jam Sesi (WIB)
               </label>
-              <input
-                type="text"
-                value={sessionTime}
-                onChange={e => setSessionTime(e.target.value)}
-                placeholder="15:30 - 17:00 WIB (Golden Hour)"
-                className="w-full px-3.5 py-2 bg-[#171A20] border border-[#292D35] rounded-xl text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
-              />
+              <SessionTimePicker value={sessionTime} onChange={setSessionTime} />
             </div>
           </div>
 

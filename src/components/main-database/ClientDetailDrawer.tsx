@@ -28,6 +28,7 @@ import {
 import {
   AddOnItem,
   ClientBooking,
+  ClientSessionItem,
   Transaction,
   PackagePlan,
   Region,
@@ -35,6 +36,7 @@ import {
   PhotographerProfiles
 } from '../../types';
 import { FgWorkflowSection } from './FgWorkflowSection';
+import { SessionTimePicker } from '../common/SessionTimePicker';
 import { buildEditListText, buildFgBriefText } from '../../utils/fgMessages';
 import {
   buildClientDrivePathParts,
@@ -646,13 +648,11 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#9296A0] font-semibold block">Jam Sesi</label>
-                <input
-                  type="text"
+                <label className="text-[#9296A0] font-semibold block">Jam Sesi (WIB)</label>
+                <SessionTimePicker
+                  compact
                   value={editForm.session_time}
-                  onChange={e => setEditForm({ ...editForm, session_time: e.target.value })}
-                  placeholder="08:30 - 10:00"
-                  className="w-full px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                  onChange={val => setEditForm({ ...editForm, session_time: val })}
                 />
               </div>
 
@@ -1236,6 +1236,197 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   <span className="text-[#F2F1ED] font-mono">{client.edit_quota} Foto</span>
                 </div>
               </div>
+
+              {/* Pengaturan Multi-Sesi & FG per Sesi (1 ID & 1 PIN, Google Calendar terpisah per FG) */}
+              {(() => {
+                const syncSessionsToClient = (nextSessions: ClientSessionItem[]) => {
+                  const assignedFgs = Array.from(
+                    new Set(
+                      nextSessions
+                        .map(s => (s.photographer || '').trim())
+                        .filter(fg => fg && fg !== 'Belum Ditugaskan')
+                    )
+                  );
+                  const summaryFg = assignedFgs.length > 0 ? assignedFgs.join(' & ') : 'Belum Ditugaskan';
+                  const summaryTime = nextSessions.map(s => s.session_time).filter(Boolean).join(' & ');
+                  const summaryPkg = nextSessions.map(s => s.package_name).filter(Boolean).join(' + ');
+                  const summaryQuota = nextSessions.reduce((sum, s) => sum + (s.edit_quota || 0), 0);
+                  onUpdateClient(client.id, {
+                    sessions: nextSessions.length > 1 ? nextSessions : undefined,
+                    photographer: summaryFg,
+                    session_time: summaryTime || client.session_time,
+                    package_name: summaryPkg || client.package_name,
+                    edit_quota: summaryQuota > 0 ? summaryQuota : client.edit_quota
+                  });
+                };
+
+                const handleAddSecondSession = () => {
+                  const baseSessions: ClientSessionItem[] =
+                    Array.isArray(client.sessions) && client.sessions.length > 0
+                      ? client.sessions
+                      : [
+                          {
+                            id: 's1',
+                            session_no: 1,
+                            package_id: client.package_id,
+                            package_name: client.package_name,
+                            package_price: client.package_price,
+                            edit_quota: client.edit_quota,
+                            selected_addons: client.selected_addons || [],
+                            session_time: client.session_time || '08:30 - 10:00',
+                            photo_location: client.photo_location || '',
+                            photographer: client.photographer || 'Belum Ditugaskan',
+                            notes: client.notes || '',
+                            file_uploaded: client.file_uploaded
+                          }
+                        ];
+                  const nextNo = baseSessions.length + 1;
+                  const defaultPkg =
+                    packages.find(p => p.region === client.region_id && p.is_active) || packages[0];
+                  const newSession: ClientSessionItem = {
+                    id: `s${nextNo}`,
+                    session_no: nextNo,
+                    package_id: defaultPkg?.id || client.package_id,
+                    package_name: defaultPkg?.name || client.package_name,
+                    package_price: defaultPkg?.price || 0,
+                    edit_quota: defaultPkg?.edit_quota || 15,
+                    session_time: '11:00 - 12:30',
+                    photo_location: client.photo_location || '',
+                    photographer: 'Belum Ditugaskan',
+                    notes: '',
+                    file_uploaded: false
+                  };
+                  const nextList = [...baseSessions, newSession];
+                  const addedPrice = newSession.package_price || 0;
+                  const assignedFgs = Array.from(
+                    new Set(
+                      nextList
+                        .map(s => (s.photographer || '').trim())
+                        .filter(fg => fg && fg !== 'Belum Ditugaskan')
+                    )
+                  );
+                  onUpdateClient(client.id, {
+                    sessions: nextList,
+                    photographer: assignedFgs.length > 0 ? assignedFgs.join(' & ') : 'Belum Ditugaskan',
+                    session_time: nextList.map(s => s.session_time).join(' & '),
+                    package_name: nextList.map(s => s.package_name).join(' + '),
+                    edit_quota: nextList.reduce((sum, s) => sum + (s.edit_quota || 0), 0),
+                    total_price: (client.total_price || client.package_price) + addedPrice
+                  });
+                };
+
+                const hasMulti = Array.isArray(client.sessions) && client.sessions.length > 1;
+                const fgChoices = [
+                  'Belum Ditugaskan',
+                  ...photographers.filter(p => p && p !== 'Belum Ditugaskan' && p !== 'Lainnya (Ketik Manual)')
+                ];
+
+                return (
+                  <div className="pt-3 mt-1 border-t border-white/[0.08] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#D9B878]">
+                        {hasMulti
+                          ? `Jadwal Multi-Sesi (${client.sessions!.length} Sesi · FG & Calendar Terpisah)`
+                          : 'Punya Sesi Tambahan di Hari yang Sama?'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAddSecondSession}
+                        className="px-2.5 py-1 rounded-lg bg-[#D9B878]/15 hover:bg-[#D9B878]/25 border border-[#D9B878]/40 text-[11px] font-semibold text-[#EBCF98] cursor-pointer whitespace-nowrap"
+                      >
+                        + Tambah Sesi
+                      </button>
+                    </div>
+
+                    {hasMulti && (
+                      <div className="space-y-2">
+                        {client.sessions!.map((s, idx) => (
+                          <div
+                            key={s.id}
+                            className="p-3 rounded-xl bg-[#111318] border border-white/[0.1] space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="px-2 py-0.5 rounded-full bg-[#D9B878]/20 border border-[#D9B878]/40 text-[10.5px] font-bold text-[#EBCF98]">
+                                  Sesi {s.session_no}
+                                </span>
+                                <span className="text-xs font-semibold text-[#F2F1ED] truncate">
+                                  {s.package_name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {s.drive_jpg_subfolder_url && (
+                                  <a
+                                    href={s.drive_jpg_subfolder_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[10.5px] font-semibold text-sky-300 hover:underline"
+                                  >
+                                    JPG {s.session_no}
+                                  </a>
+                                )}
+                                {s.drive_raw_subfolder_url && (
+                                  <a
+                                    href={s.drive_raw_subfolder_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[10.5px] font-semibold text-emerald-300 hover:underline"
+                                  >
+                                    RAW {s.session_no}
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                              <div className="space-y-1">
+                                <label className="text-[10px] font-semibold text-[#9296A0] uppercase block">
+                                  FG Sesi {s.session_no} (Undangan Calendar Terpisah)
+                                </label>
+                                <select
+                                  value={s.photographer || 'Belum Ditugaskan'}
+                                  onChange={e => {
+                                    const next = client.sessions!.map((item, i) =>
+                                      i === idx ? { ...item, photographer: e.target.value } : item
+                                    );
+                                    syncSessionsToClient(next);
+                                  }}
+                                  className="w-full h-9 px-2.5 rounded-lg bg-[#171A20] border border-[#292D35] text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                                >
+                                  {!fgChoices.includes(s.photographer || 'Belum Ditugaskan') && s.photographer && (
+                                    <option value={s.photographer}>{s.photographer}</option>
+                                  )}
+                                  {fgChoices.map(fg => (
+                                    <option key={fg} value={fg}>
+                                      {fg}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="space-y-1">
+                                <label className="text-[10px] font-semibold text-[#9296A0] uppercase block">
+                                  Jam Sesi {s.session_no} (WIB)
+                                </label>
+                                <SessionTimePicker
+                                  compact
+                                  value={s.session_time}
+                                  onChange={val => {
+                                    const next = client.sessions!.map((item, i) =>
+                                      i === idx ? { ...item, session_time: val } : item
+                                    );
+                                    syncSessionsToClient(next);
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 4. Payment Summary */}
