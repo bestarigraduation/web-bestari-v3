@@ -1079,6 +1079,46 @@ const PORT = Number(process.env.PORT) || 3000;
               };
             });
           }
+          const rawFg = (c.photographer || '').trim();
+          const splitFgs =
+            rawFg && /[&+]/.test(rawFg)
+              ? rawFg
+                  .split(/\s*[&+]\s*/)
+                  .map(n => n.trim())
+                  .filter(Boolean)
+              : [];
+          if (splitFgs.length > 1) {
+            return splitFgs.map((fgName, idx) => ({
+              id: `${c.id}::fg${idx + 1}`,
+              order_id: c.order_id,
+              client_name: c.client_name,
+              booking_year: c.booking_year,
+              region_id: c.region_id,
+              campus: c.campus,
+              photo_location: c.photo_location,
+              photo_date: c.photo_date,
+              session_time: c.session_time,
+              package_name: c.package_name,
+              edit_quota: c.edit_quota,
+              photographer: fgName,
+              status: c.status,
+              notes: c.notes,
+              drive_folder_url: c.drive_folder_url,
+              drive_jpg_folder_url: c.drive_jpg_folder_url,
+              drive_edited_folder_url: c.drive_edited_folder_url,
+              selected_photo_ids: c.selected_photo_ids || [],
+              editing_deadline: c.editing_deadline,
+              fg_detail: {
+                phone: c.phone,
+                instagram: c.instagram,
+                addons: resolveAddonNames(c.selected_addons),
+                drive_raw_folder_url: c.drive_raw_folder_url,
+                selection_submitted_at: c.selection_submitted_at,
+                selected_photos_count: c.selected_photos_count,
+                raw: c.fg_workflow?.raw
+              }
+            }));
+          }
           return [
             {
               id: c.id,

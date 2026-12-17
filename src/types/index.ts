@@ -168,6 +168,8 @@ export interface FgWorkflowState {
   drive_move_pending?: boolean;
   /** Pengajuan perubahan data (reschedule/ganti paket) dari Portal Klien yang menunggu review Admin. */
   change_request?: ClientChangeRequest;
+  /** Salinan internal daftar sesi multi-FG agar tersimpan di kolom fg_workflow jsonb Supabase tanpa migrasi SQL. */
+  _sessions?: ClientSessionItem[];
 }
 
 export interface BookingRequest {

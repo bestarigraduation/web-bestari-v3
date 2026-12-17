@@ -144,7 +144,7 @@ export function buildSessionEventBody(
   const addonsText = addonNames(c, ctx.addons).join(', ') || '-';
   const notesHtml = escapeHtml(c.notes?.trim() || '-').replace(/\r?\n/g, '<br>');
   const lines = [
-    'SESI FOTO WISUDA · BESTARI GRADUATION',
+    'BESTARI GRADUATION · JADWAL SESI FOTO',
     '',
     `Klien : ${escapeHtml(c.client_name || '-')}`,
     `WhatsApp : ${escapeHtml(c.phone || '-')}`,

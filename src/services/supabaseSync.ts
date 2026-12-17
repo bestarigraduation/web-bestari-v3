@@ -388,6 +388,55 @@ function buildFgSessionPayloads(
     });
   }
 
+  const rawPhotographer = (c.photographer || '').trim();
+  const splitCombinedFgs =
+    rawPhotographer && /[&+]/.test(rawPhotographer)
+      ? rawPhotographer
+          .split(/\s*[&+]\s*/)
+          .map(n => n.trim())
+          .filter(Boolean)
+      : [];
+
+  if (splitCombinedFgs.length > 1) {
+    return splitCombinedFgs.map((fgName, idx) =>
+      sanitizeForDb({
+        id: `${c.id}::fg${idx + 1}`,
+        board_hash: boardHash,
+        order_id: c.order_id,
+        client_name: c.client_name,
+        booking_year: Math.round(Number(c.booking_year || 2027)),
+        region_id: c.region_id === 'surabaya' ? 'surabaya' : 'malang',
+        campus: c.campus,
+        photo_location: c.photo_location || '',
+        photo_date: c.photo_date || '',
+        session_time: c.session_time || '',
+        package_name: c.package_name,
+        edit_quota: Math.max(0, Math.round(Number(c.edit_quota || 0))),
+        photographer: fgName,
+        status: c.status,
+        notes: c.notes,
+        drive_folder_url: c.drive_folder_url,
+        drive_jpg_folder_url: c.drive_jpg_folder_url,
+        drive_edited_folder_url: c.drive_edited_folder_url,
+        selected_photo_ids: Array.isArray(c.selected_photo_ids)
+          ? c.selected_photo_ids.slice(0, 200)
+          : [],
+        editing_deadline: c.editing_deadline,
+        fg_detail: {
+          phone: c.phone || undefined,
+          instagram: c.instagram || undefined,
+          addons: resolveAddonNames(c.selected_addons),
+          drive_raw_folder_url: c.drive_raw_folder_url || undefined,
+          selection_submitted_at: c.selection_submitted_at || undefined,
+          selected_photos_count: c.selected_photos_count,
+          raw: c.fg_workflow?.raw
+            ? { ...c.fg_workflow.raw, missing: c.fg_workflow.raw.missing.slice(0, 100) }
+            : undefined
+        }
+      })
+    );
+  }
+
   return [
     sanitizeForDb({
       id: c.id,
@@ -402,7 +451,7 @@ function buildFgSessionPayloads(
       session_time: c.session_time || '',
       package_name: c.package_name,
       edit_quota: Math.max(0, Math.round(Number(c.edit_quota || 0))),
-      photographer: c.photographer || 'Belum Ditugaskan',
+      photographer: rawPhotographer || 'Belum Ditugaskan',
       status: c.status,
       notes: c.notes,
       drive_folder_url: c.drive_folder_url,
@@ -541,8 +590,14 @@ export async function syncSnapshotToSupabase(
     const fgSessionsList: FgSessionCardDoc[] = [];
 
     for (const c of snapshot.clients) {
+      const { sessions: clientSessions, ...restClient } = c;
+      const mergedWorkflow =
+        Array.isArray(clientSessions) && clientSessions.length > 0
+          ? { ...(c.fg_workflow || {}), _sessions: clientSessions }
+          : c.fg_workflow;
       const cleanClient = sanitizeForDb({
-        ...c,
+        ...restClient,
+        fg_workflow: mergedWorkflow,
         booking_year: Math.round(Number(c.booking_year || 2027)),
         booking_sequence: Math.round(Number(c.booking_sequence || 0)),
         package_price: Number(c.package_price || 0),
@@ -553,7 +608,7 @@ export async function syncSnapshotToSupabase(
         selected_photo_ids: Array.isArray(c.selected_photo_ids)
           ? c.selected_photo_ids.slice(0, 200)
           : []
-      });
+      }) as ClientBooking;
       cleanClients.push(cleanClient);
 
       const pin = (c.portal_pin_display || '').trim();
@@ -590,15 +645,16 @@ export async function syncSnapshotToSupabase(
       upsertAndPruneTable(
         'booking_requests',
         'id',
-        snapshot.requests.map(r =>
-          sanitizeForDb({
-            ...r,
+        snapshot.requests.map(r => {
+          const { group_id: _g, session_no: _sn, session_total: _st, ...restReq } = r;
+          return sanitizeForDb({
+            ...restReq,
             package_price: Number(r.package_price || 0),
             total_price: Number(r.total_price || r.package_price || 0),
             selected_addons: Array.isArray(r.selected_addons) ? r.selected_addons.slice(0, 20) : [],
             dp_verified: Boolean(r.dp_verified)
-          })
-        ) as unknown as Record<string, unknown>[],
+          });
+        }) as unknown as Record<string, unknown>[],
         known.requests
       ),
       upsertAndPruneTable(
@@ -737,8 +793,13 @@ export async function loadInitialSupabaseState(
       : Promise.resolve({ data: [] as FgSessionCardDoc[] })
   ]);
 
-  const clients = (clientsRes.data || []) as ClientBooking[];
-  clients.forEach(c => known.clients.set(c.id, JSON.stringify(sanitizeForDb(c))));
+  const rawClients = (clientsRes.data || []) as ClientBooking[];
+  rawClients.forEach(c => known.clients.set(c.id, JSON.stringify(sanitizeForDb(c))));
+  const clients = rawClients.map(c =>
+    !c.sessions && Array.isArray(c.fg_workflow?._sessions) && c.fg_workflow._sessions.length > 0
+      ? { ...c, sessions: c.fg_workflow._sessions }
+      : c
+  );
 
   const requests = ((reqRes.data || []) as BookingRequest[]).sort((a, b) =>
     (b.created_at || '').localeCompare(a.created_at || '')
@@ -909,7 +970,15 @@ export async function submitPublicBookingToSupabase(reqData: BookingRequest): Pr
   });
 
   const { error } = await supabase.from('booking_requests').insert(cleanPayload);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/column|schema cache|group_id|session_no|session_total/i.test(error.message)) {
+      const { group_id: _g, session_no: _sn, session_total: _st, ...fallbackPayload } = cleanPayload;
+      const retry = await supabase.from('booking_requests').insert(fallbackPayload);
+      if (retry.error) throw new Error(retry.error.message);
+      return;
+    }
+    throw new Error(error.message);
+  }
 }
 
 export async function fetchPortalCardByCredentials(
