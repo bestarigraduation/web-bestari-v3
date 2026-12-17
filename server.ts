@@ -1267,7 +1267,7 @@ ULASAN KLIEN TERBARU:
 ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: ${r.photographer || '-'}) [${r.rating ?? '-'}★]: "${r.comment || '-'}"`).join('\n') || '- Belum ada komentar ulasan'}`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         contents: prompt,
         config: {
           systemInstruction:
@@ -1283,7 +1283,7 @@ ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: 
 
       res.json({
         ok: true,
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         generatedAt: new Date().toISOString(),
         report
       });
@@ -1344,7 +1344,7 @@ ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: 
           .join('\n') || '- Belum ada data klien');
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         contents: `DATA STUDIO:\n${contextText}\n\nPERTANYAAN ADMIN:\n${question}`,
         config: {
           systemInstruction:
@@ -1358,7 +1358,7 @@ ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: 
         return;
       }
 
-      res.json({ ok: true, model: 'gemini-2.5-flash', answer });
+      res.json({ ok: true, model: 'gemini-3.5-flash-lite', answer });
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Gagal menghubungi Gemini AI Assistant.';

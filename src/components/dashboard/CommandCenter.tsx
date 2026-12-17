@@ -532,7 +532,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
   const trendChart = useMemo(() => {
     const width = 360;
     const top = 20;
-    const bottom = 96;
+    const bottom = 118;
     const n = bookingTrend.length;
     const maxVal = Math.max(1, ...bookingTrend.map(p => p.value));
     const step = n > 1 ? (width - 32) / (n - 1) : 0;
@@ -560,10 +560,10 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
 
   return (
     <div className="dashboard-container-90 space-y-4 sm:space-y-6 font-ui-inter">
-      {/* ABOVE THE FOLD: Left (4 cols: KALENDER + Grafik + Editing) & Right (8 cols: Compact Hero + Need Attention & Map) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-188px)] lg:pb-2">
-        {/* HERO CARD (Right 8 cols on desktop, top on mobile): Compact Height + Flush Right Portrait & 24h Flip-Clock */}
-        <section className="lg:col-span-8 lg:col-start-5 lg:row-start-1 lg:h-[268px] bestari-hero-glass relative overflow-hidden rounded-[20px] flex flex-col md:flex-row">
+      {/* ABOVE THE FOLD: Left (4 cols: KALENDER + Grafik + Editing) & Right (8 cols: Hero + Need Attention & Map) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-152px)] lg:pb-1">
+        {/* HERO CARD (Right 8 cols on desktop, top on mobile): Fitted Height + Flush Right Portrait & 24h Flip-Clock */}
+        <section className="lg:col-span-8 lg:col-start-5 lg:row-start-1 lg:h-[302px] bestari-hero-glass relative overflow-hidden rounded-[20px] flex flex-col md:flex-row">
           <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-45">
             <EmberSparks count={10} rise="-240px" />
           </div>
@@ -811,8 +811,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             </div>
           </section>
 
-          {/* 2. TREN SESI FOTO (Balanced Medium Height) */}
-          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col gap-2 shrink-0">
+          {/* 2. TREN SESI FOTO (Slightly Taller to Fit Viewport with Editing Below) */}
+          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-4.5 flex flex-col gap-2.5 shrink-0">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-[#B4BAC8]">
@@ -844,14 +844,14 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               aria-label="Buka Main Database dari grafik tren booking"
               className="block w-full cursor-pointer"
             >
-              <svg viewBox="0 0 360 116" className="block w-full h-auto">
+              <svg viewBox="0 0 360 138" className="block w-full h-auto">
                 <defs>
                   <linearGradient id="bestariTrendArea" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#D9B878" stopOpacity="0.34" />
                     <stop offset="100%" stopColor="#D9B878" stopOpacity="0" />
                   </linearGradient>
                 </defs>
-                <line x1="8" y1="96" x2="352" y2="96" stroke="rgba(255,255,255,0.08)" />
+                <line x1="8" y1="118" x2="352" y2="118" stroke="rgba(255,255,255,0.08)" />
                 {trendChart.coords.map((c, i) => (
                   <rect
                     key={`bar-${c.label}`}
@@ -901,7 +901,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                   <text
                     key={`lbl-${c.label}`}
                     x={c.x}
-                    y="112"
+                    y="134"
                     textAnchor="middle"
                     fill={c.value > 0 && i === trendChart.peakIndex ? '#E2C185' : c.value > 0 ? '#C4C9D6' : '#8E95A6'}
                     fontSize="9.5"
