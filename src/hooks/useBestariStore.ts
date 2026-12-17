@@ -1309,6 +1309,33 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     requestAutomationRun(4000);
   }, [automationSignature, isAdminAuthenticated, isDriveConnected]);
 
+  // Saat Google Drive baru terhubung kembali, otomatis buatkan folder asli untuk klien confirmed yang masih memakai link placeholder (bestari-2027-...)
+  const autoProvisionedDriveIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isDriveConnected || !hasHydratedFromServerRef.current) return;
+    const pendingClients = clients.filter(
+      c =>
+        c.status !== 'cancelled' &&
+        isPlaceholderDriveFolder(c.drive_folder_url) &&
+        (c.drive_folder_id || '').startsWith('folder_') &&
+        !autoProvisionedDriveIdsRef.current.has(c.id)
+    );
+    if (pendingClients.length === 0) return;
+
+    pendingClients.forEach(c => autoProvisionedDriveIdsRef.current.add(c.id));
+    let cancelled = false;
+    void (async () => {
+      for (const c of pendingClients) {
+        if (cancelled || !getDriveAccessToken()) break;
+        await provisionClientDriveFolder(c.id, c);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminAuthenticated, isDriveConnected, clients]);
+
   // Putaran berkala tiap 15 menit selama web admin terbuka (cek RAW & geser tugas RAW ke hari ini)
   useEffect(() => {
     if (!isAdminAuthenticated || !isDriveConnected) return;
