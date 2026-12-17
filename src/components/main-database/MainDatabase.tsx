@@ -553,7 +553,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       </div>
 
       {/* Filter & Search Bar (Section 6.4) */}
-      <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-3.5 sm:p-4 space-y-3">
+      <div className="relative z-30 bg-[#171A20] border border-[#292D35] rounded-xl p-3.5 sm:p-4 space-y-3">
         {/* Row 1: Global Search Input + Visual Date-Range Calendar Filter */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
           <div className="relative flex-1 min-w-0">

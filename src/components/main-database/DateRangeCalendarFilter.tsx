@@ -161,7 +161,7 @@ export const DateRangeCalendarFilter: React.FC<DateRangeCalendarFilterProps> = (
       </button>
 
       {isOpen && (
-        <div className="fixed inset-x-3 top-24 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[320px] z-50 rounded-2xl bg-[#121622]/96 backdrop-blur-2xl border border-white/[0.15] shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)] p-3.5 space-y-3">
+        <div className="fixed inset-x-3 top-24 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[320px] z-[80] rounded-2xl bg-[#121622]/98 backdrop-blur-2xl border border-white/[0.16] shadow-[0_24px_60px_-14px_rgba(0,0,0,0.92)] p-3.5 space-y-3">
           {/* Header Month Nav */}
           <div className="flex items-center justify-between gap-2">
             <button
