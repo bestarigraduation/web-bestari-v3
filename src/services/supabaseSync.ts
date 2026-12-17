@@ -166,7 +166,7 @@ async function resolveGalleryFilesForPortal(c: ClientBooking): Promise<MirroredG
   try {
     const listing = await listDriveFolderImages(targetFolder);
     if (listing.ok && listing.photos.length > 0) {
-      const mirrored = listing.photos.slice(0, 200).map(p => ({
+      const mirrored = listing.photos.slice(0, 1500).map(p => ({
         id: p.id,
         name: p.name
       }));
@@ -290,7 +290,7 @@ function buildPortalCardPayload(
     drive_folder_url: c.drive_folder_url,
     drive_jpg_folder_url: c.drive_jpg_folder_url,
     drive_edited_folder_url: c.drive_edited_folder_url,
-    gallery_files: galleryFiles.slice(0, 200),
+    gallery_files: galleryFiles.slice(0, 1500),
     feedback_rating: c.feedback_rating,
     feedback_comment: c.feedback_comment,
     feedback_skipped: c.feedback_skipped,

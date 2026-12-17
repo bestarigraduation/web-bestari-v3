@@ -1292,6 +1292,70 @@ ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: 
     }
   });
 
+  app.post('/api/ai-assistant', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(503).json({
+          error: 'GEMINI_API_KEY belum diatur di Environment Variables.'
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const question = String(body.question || '').trim();
+      if (!question) {
+        res.status(400).json({ error: 'Pertanyaan tidak boleh kosong.' });
+        return;
+      }
+
+      const selectedYear = Number(body.selectedYear || new Date().getFullYear());
+      const pendingRequestsCount = Number(body.pendingRequestsCount || 0);
+      const clientList = Array.isArray(body.clients)
+        ? (body.clients as Array<Record<string, unknown>>).slice(0, 40)
+        : [];
+
+      const { GoogleGenAI } = await import('@google/genai');
+      const ai = new GoogleGenAI({ apiKey });
+
+      const contextText =
+        `Tahun aktif: ${selectedYear}\n` +
+        `Booking requests menunggu: ${pendingRequestsCount}\n` +
+        `Daftar klien (ringkas):\n` +
+        (clientList
+          .map(
+            c =>
+              `- ${c.name || '-'} | Order: ${c.order_id || '-'} | PIN: ${c.pin || '-'} | Tgl: ${
+                c.date || '-'
+              } (${c.time || '-'}) | Kampus: ${c.campus || '-'} | Paket: ${c.pkg || '-'} | FG: ${
+                c.fg || '-'
+              } | Status: ${c.status || '-'} | Bayar: ${c.payment || '-'}`
+          )
+          .join('\n') || '- Belum ada data klien');
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: `DATA STUDIO:\n${contextText}\n\nPERTANYAAN ADMIN:\n${question}`,
+        config: {
+          systemInstruction:
+            'Anda adalah Bestari AI Assistant, asisten operasional untuk admin studio fotografi wisuda Bestari Graduation. Jawab dalam Bahasa Indonesia yang ramah, ringkas, dan akurat hanya berdasarkan data studio yang diberikan atau panduan penggunaan web Bestari (Main Database untuk cek ID & PIN, Portal Klien untuk Edit Data / Ajukan Perubahan, Auto-Move Google Drive, Portal FG, Finance). Jangan mengarang data klien yang tidak ada di daftar.'
+        }
+      });
+
+      const answer = (response.text || '').trim();
+      if (!answer) {
+        res.status(502).json({ error: 'Model tidak mengembalikan jawaban.' });
+        return;
+      }
+
+      res.json({ ok: true, model: 'gemini-2.5-flash', answer });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal menghubungi Gemini AI Assistant.';
+      res.status(500).json({ error: message });
+    }
+  });
+
   export default app;
 
 if (!process.env.VERCEL) {

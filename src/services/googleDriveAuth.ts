@@ -917,30 +917,46 @@ export const listDriveFolderImages = async (
     const query = encodeURIComponent(
       `'${folderId}' in parents and mimeType contains 'image/' and trashed=false`
     );
-    const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=name&fields=files(id,name,mimeType,webViewLink,thumbnailLink)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true`;
-    const url = accessToken ? baseUrl : `${baseUrl}&key=${encodeURIComponent(publicApiKey)}`;
-    const res = await fetch(
-      url,
-      accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
-    );
+    const MAX_GALLERY_PHOTOS = 1500;
+    const allFiles: DriveGalleryPhoto[] = [];
+    let pageToken: string | undefined;
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => null);
-      return {
-        ok: false,
-        reason: 'api_error',
-        photos: [],
-        errorMessage: err?.error?.message || `Gagal memuat foto Drive (HTTP ${res.status}).`
+    do {
+      const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+      const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=name&fields=nextPageToken,files(id,name,mimeType,webViewLink,thumbnailLink)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${tokenParam}`;
+      const url = accessToken ? baseUrl : `${baseUrl}&key=${encodeURIComponent(publicApiKey)}`;
+      const res = await fetch(
+        url,
+        accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
+      );
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        return {
+          ok: false,
+          reason: 'api_error',
+          photos: [],
+          errorMessage: err?.error?.message || `Gagal memuat foto Drive (HTTP ${res.status}).`
+        };
+      }
+
+      const data = (await res.json()) as {
+        files?: DriveGalleryPhoto[];
+        nextPageToken?: string;
       };
-    }
+      if (Array.isArray(data.files)) {
+        for (const f of data.files) {
+          allFiles.push({
+            ...f,
+            code: f.name.replace(/\.[^.]+$/, '')
+          });
+          if (allFiles.length >= MAX_GALLERY_PHOTOS) break;
+        }
+      }
+      pageToken = allFiles.length < MAX_GALLERY_PHOTOS ? data.nextPageToken : undefined;
+    } while (pageToken);
 
-    const data = (await res.json()) as { files?: DriveGalleryPhoto[] };
-    const photos = (data.files || []).map(f => ({
-      ...f,
-      code: f.name.replace(/\.[^.]+$/, '')
-    }));
-
-    return { ok: true, photos };
+    return { ok: true, photos: allFiles };
   } catch (err) {
     return {
       ok: false,

@@ -20,6 +20,7 @@ import { runDriveBackup, isWeeklyBackupDue } from './services/driveBackup';
 import { AdminLoginGate } from './components/auth/AdminLoginGate';
 import { NewBookingModal } from './components/modals/NewBookingModal';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
+import { BestariAiAssistant } from './components/common/BestariAiAssistant';
 import { supabase } from './lib/supabase';
 import { isSupabaseAdminUser } from './services/supabaseSync';
 import { useBestariStore } from './hooks/useBestariStore';
@@ -596,6 +597,19 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {/* Floating Bestari AI Assistant (Hybrid Local + Gemini Free Tier) */}
+      <BestariAiAssistant
+        clients={store.clients}
+        requests={store.requests}
+        transactions={store.transactions}
+        selectedYear={store.selectedYear}
+        onSelectClient={handleSelectClientFromDashboard}
+        onNavigateTab={tab => {
+          setSelectedClientForDatabase(null);
+          setCurrentTab(tab);
+        }}
+      />
 
       {/* Global Modals */}
       <NewBookingModal

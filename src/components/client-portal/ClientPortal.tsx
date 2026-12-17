@@ -22,7 +22,9 @@ import {
   HelpCircle,
   ExternalLink,
   Image as ImageIcon,
-  Edit3
+  Edit3,
+  Search,
+  Maximize2
 } from 'lucide-react';
 import {
   ClientBooking,
@@ -119,8 +121,8 @@ function extractDriveFileId(urlOrId?: string): string | null {
   return null;
 }
 
-function buildPublicDriveThumbnailUrl(fileId: string): string {
-  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1000`;
+function buildPublicDriveThumbnailUrl(fileId: string, width = 400): string {
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w${width}`;
 }
 
 function normalizeMirroredGallery(rawGallery: unknown): MirroredGalleryFile[] {
@@ -241,7 +243,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   // Live Google Drive JPG subfolder photos + fallback mirrored gallery_files from portal_cards
-  const [drivePhotos, setDrivePhotos] = useState<Array<{ id: string; title: string; src: string }>>([]);
+  const GALLERY_PAGE_SIZE = 40;
+  const [drivePhotos, setDrivePhotos] = useState<
+    Array<{ id: string; title: string; src: string; fullSrc?: string }>
+  >([]);
+  const [visiblePhotoCount, setVisiblePhotoCount] = useState<number>(GALLERY_PAGE_SIZE);
+  const [photoSearchQuery, setPhotoSearchQuery] = useState('');
+  const [showOnlySelected, setShowOnlySelected] = useState(false);
   const [isLoadingDriveGallery, setIsLoadingDriveGallery] = useState(false);
   const [isUsingLiveDriveGallery, setIsUsingLiveDriveGallery] = useState(false);
 
@@ -262,6 +270,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setReviewSkipped(
       Boolean(client.feedback_skipped && !client.feedback_rating && !client.feedback_comment)
     );
+    setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+    setPhotoSearchQuery('');
+    setShowOnlySelected(false);
     if (client.status !== 'selection_pending' && client.status !== 'file_uploaded') {
       setIsPickingPhotos(false);
     }
@@ -276,7 +287,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   // Load images from client's Google Drive JPG folder; fallback to mirrored gallery_files when OAuth token is absent (e.g. client phone)
   useEffect(() => {
     let active = true;
-    const createdBlobUrls: string[] = [];
 
     const applyMirroredFallback = () => {
       if (serverGalleryFiles.length > 0) {
@@ -285,7 +295,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           return {
             id: cleanCode,
             title: file.name,
-            src: buildPublicDriveThumbnailUrl(file.id)
+            src: buildPublicDriveThumbnailUrl(file.id, 400),
+            fullSrc: buildPublicDriveThumbnailUrl(file.id, 1200)
           };
         });
         setDrivePhotos(mirrored);
@@ -324,27 +335,21 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         return;
       }
 
-      const resolved = await Promise.all(
-        listing.photos.map(async (item: DriveGalleryPhoto, index: number) => {
-          const mediaUrl = index < 48 ? await fetchDriveImageBlobUrl(item.id) : null;
-          if (mediaUrl && mediaUrl.startsWith('blob:')) {
-            createdBlobUrls.push(mediaUrl);
-          }
-          const fallbackSrc =
-            item.thumbnailLink ||
-            (extractDriveFileId(item.id) ? buildPublicDriveThumbnailUrl(item.id) : '');
-          return {
-            id: item.code || item.name,
-            title: item.name,
-            src: mediaUrl || fallbackSrc
-          };
-        })
-      );
-
-      if (!active) {
-        createdBlobUrls.forEach(url => URL.revokeObjectURL(url));
-        return;
-      }
+      const resolved = listing.photos.map((item: DriveGalleryPhoto) => {
+        const fid = extractDriveFileId(item.id);
+        const gridThumb = fid
+          ? buildPublicDriveThumbnailUrl(fid, 400)
+          : item.thumbnailLink || '';
+        const fullThumb = fid
+          ? buildPublicDriveThumbnailUrl(fid, 1200)
+          : item.thumbnailLink || gridThumb;
+        return {
+          id: item.code || item.name,
+          title: item.name,
+          src: gridThumb,
+          fullSrc: fullThumb
+        };
+      });
 
       setDrivePhotos(resolved);
       setIsUsingLiveDriveGallery(true);
@@ -355,7 +360,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
     return () => {
       active = false;
-      createdBlobUrls.forEach(url => URL.revokeObjectURL(url));
     };
   }, [
     isLoggedIn,
@@ -368,6 +372,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // Galeri = mirror folder JPG Google Drive klien. Jika belum ada foto yang diunggah, galeri kosong.
   const samplePhotoGallery = drivePhotos;
+
+  const filteredPhotoGallery = useMemo(() => {
+    const q = photoSearchQuery.trim().toLowerCase();
+    return samplePhotoGallery.filter(photo => {
+      if (showOnlySelected && !selectedPhotos.includes(photo.id)) return false;
+      if (q && !photo.id.toLowerCase().includes(q) && !photo.title.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [samplePhotoGallery, photoSearchQuery, showOnlySelected, selectedPhotos]);
+
+  const visiblePhotoGallery = useMemo(
+    () => filteredPhotoGallery.slice(0, visiblePhotoCount),
+    [filteredPhotoGallery, visiblePhotoCount]
+  );
 
   const galleryEmptyState = (
     <div className="col-span-full flex flex-col items-center justify-center gap-2 py-14 px-6 text-center border border-dashed border-[#292D35] rounded-2xl bg-[#171A20]/60">
@@ -1038,17 +1058,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {currentStep < 6 && (
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(true)}
-                className="px-3 py-1.5 text-xs font-semibold text-[#F6F1E6] bg-[#1A202E] hover:bg-[#232A3C] border border-[#C5A572]/45 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit3 className="w-3.5 h-3.5 text-[#C5A572]" />
-                <span>Edit Data</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => {
@@ -1239,6 +1248,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
               </div>
 
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 rounded-full text-xs font-bold text-[#F6F1E6] bg-[#1C2230] hover:bg-[#252C3E] border border-[#C5A572]/50 hover:border-[#D8C49D] shadow-[0_10px_24px_-12px_rgba(197,165,114,0.45)] transition-colors cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#C5A572]" />
+                  <span>Edit Data</span>
+                </button>
+              </div>
+
               <p className="text-[11px] text-[#666B76] flex items-center justify-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-[#666B76]" />
                 <span>Tahap selanjutnya hanya dapat dibuka oleh Admin Bestari saat sesi foto dimulai.</span>
@@ -1331,7 +1351,15 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl text-xs font-bold text-[#F6F1E6] bg-[#1C2230] hover:bg-[#252C3E] border border-[#C5A572]/50 hover:border-[#D8C49D] transition-colors cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#C5A572]" />
+                  <span>Edit Data</span>
+                </button>
                 <a
                   href={buildWhatsAppLink(
                     adminWaNumber,
@@ -1339,7 +1367,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   )}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-3 text-xs font-bold text-emerald-400 bg-emerald-950/70 hover:bg-emerald-950 border border-emerald-700/60 rounded-xl transition-colors shadow-md"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-3 text-xs font-bold text-emerald-400 bg-emerald-950/70 hover:bg-emerald-950 border border-emerald-700/60 rounded-xl transition-colors shadow-md"
                 >
                   <Phone className="w-4 h-4" />
                   <span>Konfirmasi Pelunasan ke Admin (WhatsApp)</span>
@@ -1504,10 +1532,53 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   </div>
                 </div>
 
-                {/* Selectable Photos Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-24">
+                {/* Filter & Search Bar for Large Galleries (500+ Photos) */}
+                {samplePhotoGallery.length > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#12151D]/90 border border-[#292D35] rounded-2xl p-3 text-xs">
+                    <div className="relative flex-1">
+                      <Search className="w-3.5 h-3.5 text-[#9296A0] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={photoSearchQuery}
+                        onChange={e => {
+                          setPhotoSearchQuery(e.target.value);
+                          setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+                        }}
+                        placeholder="Cari kode foto (mis. DSC00204)..."
+                        className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-[#0B0D12] border border-white/[0.1] text-[#F2F1ED] placeholder:text-[#7E8596] focus:border-[#C5A572] outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOnlySelected(prev => !prev);
+                          setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+                        }}
+                        className={`min-h-[38px] px-3.5 rounded-xl font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                          showOnlySelected
+                            ? 'bg-[#C5A572] text-[#0B0C0F] border-[#C5A572]'
+                            : 'bg-[#171A20] text-[#D8C49D] border-[#C5A572]/35 hover:bg-[#1E222C]'
+                        }`}
+                      >
+                        Dipilih ({selectedPhotos.length})
+                      </button>
+                      <span className="text-[11px] font-mono text-[#9296A0] whitespace-nowrap">
+                        {visiblePhotoGallery.length}/{filteredPhotoGallery.length} foto
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Selectable Photos Grid (40 per wave for smooth mobile performance) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-4">
                   {samplePhotoGallery.length === 0 && galleryEmptyState}
-                  {samplePhotoGallery.map(photo => {
+                  {samplePhotoGallery.length > 0 && visiblePhotoGallery.length === 0 && (
+                    <div className="col-span-2 sm:col-span-4 py-10 text-center text-xs text-[#9296A0] bg-[#171A20]/70 border border-[#292D35] rounded-2xl">
+                      Tidak ada foto yang cocok dengan pencarian/filter saat ini.
+                    </div>
+                  )}
+                  {visiblePhotoGallery.map(photo => {
                     const isSelected = selectedPhotos.includes(photo.id);
                     const isLimitReached = !isSelected && selectedPhotos.length >= editQuota;
 
@@ -1528,9 +1599,23 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           alt={photo.title}
                           referrerPolicy="no-referrer"
                           loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setLightboxImage(photo.fullSrc || photo.src);
+                          }}
+                          aria-label={`Perbesar foto ${photo.id}`}
+                          title="Perbesar foto (HD)"
+                          className="absolute top-3 left-3 w-7 h-7 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white/90 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        </button>
 
                         <div className="absolute top-3 right-3">
                           <div
@@ -1551,6 +1636,24 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Load More Bar for 500+ Photo Galleries */}
+                <div className="pb-24 flex flex-col items-center gap-2">
+                  {filteredPhotoGallery.length > visiblePhotoCount && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setVisiblePhotoCount(prev => prev + GALLERY_PAGE_SIZE)}
+                        className="min-h-[44px] px-6 rounded-full text-xs font-bold text-[#F6F1E6] bg-[#1C2230] hover:bg-[#252C3E] border border-[#C5A572]/50 hover:border-[#D8C49D] shadow-lg transition-colors cursor-pointer"
+                      >
+                        Muat {Math.min(GALLERY_PAGE_SIZE, filteredPhotoGallery.length - visiblePhotoCount)} Foto Berikutnya (Tersisa {filteredPhotoGallery.length - visiblePhotoCount} foto)
+                      </button>
+                      <span className="text-[11px] text-[#8E95A7] font-mono">
+                        Menampilkan {visiblePhotoGallery.length} dari {filteredPhotoGallery.length} foto · Thumbnail ringan aktif
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {/* Fixed Bottom Selection Counter & Submit Bar */}

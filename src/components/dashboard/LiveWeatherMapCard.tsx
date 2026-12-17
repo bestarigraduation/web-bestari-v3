@@ -24,7 +24,7 @@ const DEFAULT_LOCATION: LocationState = {
   source: 'default'
 };
 
-const MAP_ZOOM = 12;
+const MAP_ZOOM = 10;
 
 function latLonToTileFloat(lat: number, lon: number, zoom: number) {
   const n = Math.pow(2, zoom);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronDown,
-  Calendar,
+  Check,
   ArrowRight,
   LogOut,
   Camera,
@@ -18,6 +18,22 @@ import { SystemNotification } from '../../types';
 import { formatDateIndo } from '../../utils/formatters';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+
+const BestariCrestLogo: React.FC = () => (
+  <svg
+    viewBox="0 0 24 24"
+    className="w-[18px] h-[18px]"
+    fill="none"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="8.2" stroke="#E2C185" strokeWidth="1.45" strokeOpacity="0.88" />
+    <circle cx="12" cy="12" r="5.3" stroke="#EBCF98" strokeWidth="0.95" strokeOpacity="0.45" strokeDasharray="2 1.8" />
+    <path
+      d="M12 6.6L13.25 10.75L17.4 12L13.25 13.25L12 17.4L10.75 13.25L6.6 12L10.75 10.75L12 6.6Z"
+      fill="#EBCF98"
+    />
+  </svg>
+);
 
 interface HeaderProps {
   currentTab: string;
@@ -77,26 +93,30 @@ export const Header: React.FC<HeaderProps> = ({
   const [showNotifications, setShowNotifications] = useState(false);
   const [showYearMenu, setShowYearMenu] = useState(false);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
+  const [showDesktopDriveMenu, setShowDesktopDriveMenu] = useState(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const yearRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const desktopDriveRef = useRef<HTMLDivElement>(null);
   const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // Tutup dropdown saat klik/tap di luar area, atau tekan Escape
   useEffect(() => {
-    if (!showNotifications && !showYearMenu && !showAccountMenu && !showMobileDrawer) return;
+    if (!showNotifications && !showYearMenu && !showAccountMenu && !showDesktopDriveMenu && !showMobileDrawer) return;
     const onDown = (e: MouseEvent | TouchEvent) => {
       const t = e.target as Node;
       if (notifRef.current && !notifRef.current.contains(t)) setShowNotifications(false);
       if (yearRef.current && !yearRef.current.contains(t)) setShowYearMenu(false);
       if (accountRef.current && !accountRef.current.contains(t)) setShowAccountMenu(false);
+      if (desktopDriveRef.current && !desktopDriveRef.current.contains(t)) setShowDesktopDriveMenu(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowNotifications(false);
         setShowYearMenu(false);
         setShowAccountMenu(false);
+        setShowDesktopDriveMenu(false);
         setShowMobileDrawer(false);
       }
     };
@@ -108,7 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('touchstart', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [showNotifications, showYearMenu, showAccountMenu, showMobileDrawer]);
+  }, [showNotifications, showYearMenu, showAccountMenu, showDesktopDriveMenu, showMobileDrawer]);
 
   // Geser tab aktif ke tengah strip navigasi HP saat berpindah tab
   useEffect(() => {
@@ -209,8 +229,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      {/* ROW 1: Sticky Ultra-Calm Top Utility Bar */}
-      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-[#090B11]/80 backdrop-blur-xl border-b border-white/[0.08]">
+      {/* ROW 1: Sticky Apple-Glass Top Utility Bar */}
+      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-[#0A0E17]/58 backdrop-blur-2xl border-b border-white/[0.12] shadow-[inset_0_-1px_0_rgba(255,255,255,0.04)]">
         <div className="dashboard-container-90 px-3.5 sm:px-5 lg:px-0">
           <div className="h-[58px] lg:h-[60px] flex items-center justify-between gap-2 sm:gap-3">
             {/* Left: Brand Identity + Live Sync Dot */}
@@ -221,8 +241,8 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onSelectTab('dashboard')}
                 className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer rounded-xl min-h-[44px] focus-visible:outline-2 focus-visible:outline-[#D9B878]"
               >
-                <div className="w-[32px] h-[32px] lg:w-[34px] lg:h-[34px] rounded-[10px] bg-gradient-to-br from-[#282C3A] to-[#131722] border border-[#D9B878]/45 flex items-center justify-center text-[#D9B878] shrink-0">
-                  <Camera className="w-4 h-4" aria-hidden="true" />
+                <div className="w-[32px] h-[32px] lg:w-[34px] lg:h-[34px] rounded-[11px] bg-gradient-to-br from-[#2B2720]/90 via-[#191B24]/90 to-[#111520]/95 border border-[#EBCF98]/45 shadow-[inset_0_1px_0_rgba(255,244,218,0.28),0_4px_14px_-4px_rgba(217,184,120,0.35)] flex items-center justify-center shrink-0">
+                  <BestariCrestLogo />
                 </div>
                 <div className="flex flex-col leading-none">
                   <span className="font-display-figtree text-[14.5px] lg:text-[16px] font-semibold text-[#F6F1E6] tracking-[-0.015em] whitespace-nowrap">
@@ -240,7 +260,7 @@ export const Header: React.FC<HeaderProps> = ({
                 role="status"
                 aria-live="polite"
                 title={syncTooltip}
-                className="hidden lg:inline-flex items-center gap-1.5 ml-1 text-[12px] text-[#9CA1AD]"
+                className="hidden lg:inline-flex items-center gap-1.5 ml-1 text-[12px] text-[#B8BECB]"
               >
                 <span className={`w-[7px] h-[7px] rounded-full shrink-0 ${syncDotClass}`} />
                 <span>{syncLabel}</span>
@@ -256,22 +276,9 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            {/* Right: Drive, Year, Notifications, Admin Profile & Logout */}
+            {/* Right: Year (text only), Notifications, Admin Profile with Drive Badge & Logout */}
             <div className="flex items-center gap-2 shrink-0">
-              {onDriveSignIn && onDriveSignOut && (
-                <div className="hidden lg:block">
-                  <GoogleDriveButton
-                    isConnected={isDriveConnected}
-                    userEmail={driveUserEmail}
-                    isConnecting={isConnectingDrive}
-                    onSignIn={onDriveSignIn}
-                    onSignOut={onDriveSignOut}
-                    compact
-                  />
-                </div>
-              )}
-
-              {/* Year Selector (Desktop lg+) */}
+              {/* Year Selector (Desktop sm+, text only without calendar icon) */}
               <div className="relative hidden sm:block" ref={yearRef}>
                 <button
                   type="button"
@@ -279,15 +286,15 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => {
                     setShowNotifications(false);
                     setShowAccountMenu(false);
+                    setShowDesktopDriveMenu(false);
                     setShowYearMenu(!showYearMenu);
                   }}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-[12.5px] font-medium text-[#EAE7E0] bg-[#121620]/85 hover:bg-[#1B2130] border border-white/[0.11] rounded-full transition-colors font-figure-inter cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-[12.5px] font-medium text-[#F4F1EB] bg-[#121622]/60 hover:bg-[#1C2233]/75 backdrop-blur-xl border border-white/[0.15] rounded-full transition-colors font-figure-inter cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
                   aria-expanded={showYearMenu}
                   aria-label={`Pilih tahun booking, saat ini ${selectedYear}`}
                 >
-                  <Calendar className="w-3.5 h-3.5 text-[#D9B878]" aria-hidden="true" />
                   <span>{selectedYear}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#9CA1AD]" aria-hidden="true" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#B8BECB]" aria-hidden="true" />
                 </button>
 
                 {showYearMenu && (
@@ -584,23 +591,88 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </div>
 
-              {/* Desktop Admin Pill Chip & Logout (lg+) */}
+              {/* Desktop Admin Pill Chip with Google Drive Status Badge (✓ / ✕) & Logout (lg+) */}
               <div className="hidden lg:flex items-center gap-2">
-                <div
-                  className="h-9 pl-[5px] pr-3.5 rounded-full bg-[#121620]/85 border border-white/[0.11] inline-flex items-center gap-2 text-[12.5px] font-medium text-[#F2F1ED]"
-                  title="Bestari Admin"
-                >
-                  <span className="w-[26px] h-[26px] rounded-full bg-[#D9B878]/22 border border-[#D9B878]/55 flex items-center justify-center text-[10.5px] font-bold text-[#EBCF98]">
-                    BG
-                  </span>
-                  <span>Bestari Admin</span>
+                <div className="relative" ref={desktopDriveRef}>
+                  <button
+                    type="button"
+                    data-no-scale
+                    onClick={() => {
+                      setShowNotifications(false);
+                      setShowYearMenu(false);
+                      setShowDesktopDriveMenu(prev => !prev);
+                    }}
+                    className="relative h-9 pl-[5px] pr-3.5 rounded-full bg-[#121622]/60 hover:bg-[#1C2233]/75 backdrop-blur-xl border border-white/[0.15] inline-flex items-center gap-2 text-[12.5px] font-medium text-[#F4F1EB] transition-colors cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                    title={
+                      isDriveConnected
+                        ? `Google Drive aktif${driveUserEmail ? ` (${driveUserEmail})` : ''} — klik untuk kelola`
+                        : 'Google Drive belum terhubung — klik untuk hubungkan'
+                    }
+                    aria-expanded={showDesktopDriveMenu}
+                  >
+                    <span className="w-[26px] h-[26px] rounded-full bg-[#D9B878]/24 border border-[#EBCF98]/55 flex items-center justify-center text-[10.5px] font-bold text-[#EBCF98]">
+                      BG
+                    </span>
+                    <span>Bestari Admin</span>
+                    <span
+                      aria-label={isDriveConnected ? 'Google Drive aktif' : 'Google Drive tidak aktif'}
+                      className={`absolute -top-1 -right-1 w-[17px] h-[17px] rounded-full flex items-center justify-center ring-2 ring-[#0A0E17] shadow-sm ${
+                        isDriveConnected
+                          ? 'bg-[#34D399] text-[#052E1C]'
+                          : 'bg-[#F43F5E] text-white'
+                      }`}
+                    >
+                      {isDriveConnected ? (
+                        <Check className="w-2.5 h-2.5 stroke-[3.2]" aria-hidden="true" />
+                      ) : (
+                        <X className="w-2.5 h-2.5 stroke-[3.2]" aria-hidden="true" />
+                      )}
+                    </span>
+                  </button>
+
+                  {showDesktopDriveMenu && (
+                    <div className="absolute right-0 mt-2 w-72 bg-[#101420]/90 backdrop-blur-2xl border border-white/[0.16] rounded-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_22px_48px_-14px_rgba(0,0,0,0.8)] p-3.5 space-y-3 z-50">
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.09]">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#F6F1E6]">Bestari Admin</div>
+                          <div className="text-[11px] text-[#9CA3B4] truncate">
+                            {isDriveConnected
+                              ? driveUserEmail || 'Google Drive & Calendar aktif'
+                              : 'Google Drive belum terhubung'}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isDriveConnected
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                              : 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                          }`}
+                        >
+                          {isDriveConnected ? 'Drive Aktif' : 'Offline'}
+                        </span>
+                      </div>
+
+                      {onDriveSignIn && onDriveSignOut && (
+                        <div>
+                          <GoogleDriveButton
+                            isConnected={isDriveConnected}
+                            userEmail={driveUserEmail}
+                            isConnecting={isConnectingDrive}
+                            onSignIn={onDriveSignIn}
+                            onSignOut={onDriveSignOut}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
+
                 {onAdminLogout && (
                   <button
                     type="button"
                     data-no-scale
                     onClick={onAdminLogout}
-                    className="flex items-center justify-center w-9 h-9 text-[#D0D4DD] hover:text-rose-300 hover:bg-[#1B2130] bg-[#121620]/85 border border-white/[0.11] rounded-full transition-colors cursor-pointer"
+                    className="flex items-center justify-center w-9 h-9 text-[#D0D4DD] hover:text-rose-300 hover:bg-[#1C2233]/75 bg-[#121622]/60 backdrop-blur-xl border border-white/[0.15] rounded-full transition-colors cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
                     title="Kunci & Keluar Admin"
                     aria-label="Kunci & Keluar Admin"
                   >
@@ -613,25 +685,24 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </header>
 
-      {/* ROW 2 (Desktop lg+): Symmetrical Portal Klien + +15% Iconic Floating Glass Dock + Portal FG */}
+      {/* ROW 2 (Desktop lg+): Symmetrical Text-Only Portal Klien + +15% Iconic Apple Glass Dock + Text-Only Portal FG */}
       <div className="hidden lg:block relative z-30">
         <div className="dashboard-container-90 py-3.5 flex items-center justify-between gap-3">
-          {/* Far Left Wing: Portal Klien (matches Row 1 pill height 36px) */}
+          {/* Far Left Wing: Portal Klien (text only, no icon) */}
           <button
             type="button"
             data-no-scale
             onClick={onOpenClientPortal}
-            className="h-9 px-3.5 rounded-full bg-[#11151F]/85 backdrop-blur-xl border border-white/[0.12] hover:border-[#D9B878]/45 hover:bg-[#191F2E] text-[12.5px] font-medium text-[#E8E5DE] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_8px_24px_-10px_rgba(0,0,0,0.65)] shrink-0"
+            className="h-9 px-4 rounded-full bg-[#101420]/58 backdrop-blur-2xl border border-white/[0.16] hover:border-[#D9B878]/50 hover:bg-[#1B2233]/70 text-[12.5px] font-medium text-[#F0ECE4] inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_26px_-12px_rgba(0,0,0,0.6)] shrink-0"
             title="Buka Portal Klien"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[#D9B878]" aria-hidden="true" />
             <span>Portal Klien</span>
           </button>
 
-          {/* Center: Iconic +15% Enlarged Floating Glass Navigation Dock */}
+          {/* Center: Iconic +15% Enlarged Floating Apple Glass Navigation Dock */}
           <nav
             aria-label="Navigasi utama admin"
-            className="h-[54px] p-[5px] rounded-full bg-[#11151F]/86 backdrop-blur-2xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(235,207,152,0.16),0_18px_40px_-16px_rgba(0,0,0,0.78)] inline-flex items-center gap-1 xl:gap-1.5 overflow-x-auto no-scrollbar max-w-full"
+            className="h-[54px] p-[5px] rounded-full bg-[#101420]/58 backdrop-blur-2xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_42px_-16px_rgba(0,0,0,0.72)] inline-flex items-center gap-1 xl:gap-1.5 overflow-x-auto no-scrollbar max-w-full"
           >
             {navItems.map(item => {
               const isActive = currentTab === item.id;
@@ -644,8 +715,8 @@ export const Header: React.FC<HeaderProps> = ({
                   onClick={() => onSelectTab(item.id)}
                   className={`inline-flex items-center gap-2 h-[44px] px-3.5 xl:px-[19px] rounded-full font-ui-inter text-[13.5px] xl:text-[14.5px] whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                     isActive
-                      ? 'bg-gradient-to-br from-[#DEC084] to-[#C8A565] text-[#0B0D12] font-bold shadow-[0_8px_22px_-8px_rgba(217,184,120,0.72)]'
-                      : 'text-[#B4B9C6] font-medium hover:text-[#F4F1EB] hover:bg-white/[0.05]'
+                      ? 'bg-gradient-to-br from-[#E2C488] to-[#C8A565] text-[#0B0D12] font-bold shadow-[inset_0_1px_0_rgba(255,250,235,0.45),0_8px_22px_-8px_rgba(217,184,120,0.72)]'
+                      : 'text-[#C2C7D4] font-medium hover:text-[#F6F1E6] hover:bg-white/[0.07]'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -660,7 +731,7 @@ export const Header: React.FC<HeaderProps> = ({
                           ? 'bg-rose-500/90 text-white'
                           : isActive
                           ? 'bg-[#0B0D12]/20 text-[#0B0D12]'
-                          : 'bg-white/[0.09] text-[#E2C185]'
+                          : 'bg-white/[0.1] text-[#E2C185]'
                       }`}
                     >
                       {item.badge}
@@ -671,15 +742,14 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          {/* Far Right Wing: Portal FG (matches Row 1 pill height 36px) */}
+          {/* Far Right Wing: Portal FG (text only, no icon) */}
           <button
             type="button"
             data-no-scale
             onClick={handleOpenFg}
-            className="h-9 px-3.5 rounded-full bg-[#11151F]/85 backdrop-blur-xl border border-white/[0.12] hover:border-[#D9B878]/45 hover:bg-[#191F2E] text-[12.5px] font-medium text-[#E8E5DE] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_8px_24px_-10px_rgba(0,0,0,0.65)] shrink-0"
+            className="h-9 px-4 rounded-full bg-[#101420]/58 backdrop-blur-2xl border border-white/[0.16] hover:border-[#D9B878]/50 hover:bg-[#1B2233]/70 text-[12.5px] font-medium text-[#F0ECE4] inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_26px_-12px_rgba(0,0,0,0.6)] shrink-0"
             title="Buka Portal FG"
           >
-            <Camera className="w-3.5 h-3.5 text-[#D9B878]" aria-hidden="true" />
             <span>Portal FG</span>
           </button>
         </div>
