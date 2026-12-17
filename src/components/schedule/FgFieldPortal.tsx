@@ -357,9 +357,36 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
   };
 
   const fgOptions = useMemo(() => {
-    const set = new Set(photographers.filter(isAssigned));
-    sessions.forEach(s => isAssigned(s.photographer) && set.add(s.photographer));
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    const parseEntry = (raw: string): { name: string; label: string; email?: string } => {
+      const trimmed = raw.trim();
+      const match = trimmed.match(/^(.+?)\s*\(([^()]+@[^()]+)\)$/);
+      if (match) {
+        const name = match[1].trim();
+        const email = match[2].trim();
+        return { name, email, label: `${name} (${email})` };
+      }
+      return { name: trimmed, label: trimmed };
+    };
+
+    const map = new Map<string, { name: string; label: string; email?: string }>();
+    photographers.forEach(raw => {
+      if (!isAssigned(raw)) return;
+      const parsed = parseEntry(raw);
+      if (!isAssigned(parsed.name)) return;
+      const existing = map.get(parsed.name);
+      if (!existing || (!existing.email && parsed.email)) {
+        map.set(parsed.name, parsed);
+      }
+    });
+    sessions.forEach(s => {
+      if (!isAssigned(s.photographer)) return;
+      const parsed = parseEntry(s.photographer);
+      if (!isAssigned(parsed.name)) return;
+      if (!map.has(parsed.name)) {
+        map.set(parsed.name, parsed);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [photographers, sessions]);
 
   const mySessions = useMemo(
@@ -947,8 +974,8 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
           >
             <option value="">Pilih nama fotografer...</option>
             {fgOptions.map(fg => (
-              <option key={fg} value={fg}>
-                {fg}
+              <option key={fg.name} value={fg.name}>
+                {fg.label}
               </option>
             ))}
             <option value={ALL_FG}>Semua fotografer</option>

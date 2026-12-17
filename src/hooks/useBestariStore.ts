@@ -27,7 +27,7 @@ import {
   runFgAutomation,
   todayForAutomation
 } from '../services/fgAutomation';
-import { diffDaysIso } from '../utils/fgMessages';
+import { DEFAULT_FG_H1_TEMPLATE, diffDaysIso } from '../utils/fgMessages';
 import {
   INITIAL_CLIENTS,
   SAMPLE_25_CLIENTS,
@@ -136,7 +136,8 @@ export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {
     'Semoga nanti sesinya berjalan lancar dan jadi pengalaman yang menyenangkan bersama Bestari! 🤗'
   ].join('\n'),
   pelunasan_fg_reminder:
-    'Halo Kak {client_name}, mengingatkan jadwal sesi foto wisuda Bestari Graduation pada {photo_date} pukul {session_time} WIB di {photo_location}.\n\nFotografer bertugas: {photographer}.\nSisa pelunasan paket: {remaining_balance} ke SeaBank 901507540052 a/n Ivandra Bagus Pranata. Terima kasih!'
+    'Halo Kak {client_name}, mengingatkan jadwal sesi foto wisuda Bestari Graduation pada {photo_date} pukul {session_time} WIB di {photo_location}.\n\nFotografer bertugas: {photographer}.\nSisa pelunasan paket: {remaining_balance} ke SeaBank 901507540052 a/n Ivandra Bagus Pranata. Terima kasih!',
+  fg_h1_client_reminder: DEFAULT_FG_H1_TEMPLATE
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -1101,6 +1102,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   profilesRef.current = photographerProfiles;
   const addonsRef = useRef<AddOnItem[]>(addons);
   addonsRef.current = addons;
+  const messageTemplatesRef = useRef<MessageTemplates>(messageTemplates);
+  messageTemplatesRef.current = messageTemplates;
   const automationEnabledRef = useRef(false);
   automationEnabledRef.current = isAdminAuthenticated && isDriveConnected;
 
@@ -1169,7 +1172,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           origin: window.location.origin,
           addons: addonsRef.current,
           profiles: profilesRef.current,
-          today: todayForAutomation()
+          today: todayForAutomation(),
+          fgH1Template: messageTemplatesRef.current.fg_h1_client_reminder
         },
         { forceRawCheckIds: forced }
       );
@@ -1239,6 +1243,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   // Tanda tangan data yang memengaruhi Calendar/RAW; berubah -> jalankan otomatisasi
   const automationSignature = JSON.stringify([
     photographerProfiles,
+    messageTemplates.fg_h1_client_reminder || '',
     clients.map(c => [
       c.id,
       c.status,

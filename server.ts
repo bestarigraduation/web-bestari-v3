@@ -1058,10 +1058,15 @@ const PORT = Number(process.env.PORT) || 3000;
           }
         }));
 
+      const photographersWithEmail = (state.photographers || []).map(fg => {
+        const email = state.photographerProfiles?.[fg]?.email?.trim();
+        return email ? `${fg} (${email})` : fg;
+      });
+
       res.json({
         ok: true,
         selectedYear: state.selectedYear,
-        photographers: state.photographers,
+        photographers: photographersWithEmail,
         sessions
       });
     } catch (err) {

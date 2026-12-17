@@ -17,8 +17,23 @@ export interface FgChatSource {
   campus?: string;
   photo_date?: string;
   session_time?: string;
+  photo_location?: string;
+  package_name?: string;
+  order_id?: string;
   phone?: string;
 }
+
+/** Template default ringkas chat WA H-1 dari FG ke klien (bisa dikustomisasi di Settings). */
+export const DEFAULT_FG_H1_TEMPLATE = [
+  'Hai Kak {client_name}! 👋',
+  '',
+  'Saya {fg_name}, fotografer *Bestari Graduation* untuk sesi foto wisuda Kakak:',
+  '📅 {photo_date}',
+  '⏰ {session_time}',
+  '🎓 {campus}',
+  '',
+  'Boleh konfirmasi *meetpoint*, *warna outfit*, dan *request pose/angle* (jika ada) ya Kak. Sampai bertemu di sesi foto! 🤗📸'
+].join('\n');
 
 /** "08:30 - 10:00" -> "08.30 - 10.00 WIB" (WIB ditambahkan bila belum ada zona waktu). */
 export function formatSessionTimeLabel(raw?: string): string {
@@ -28,35 +43,36 @@ export function formatSessionTimeLabel(raw?: string): string {
   return /\b(WIB|WITA|WIT)\b/i.test(dotted) ? dotted : `${dotted} WIB`;
 }
 
-/** Format chat perkenalan FG ke klien (dikirim H-1). */
-export function buildFgClientChatText(c: FgChatSource, photographerName: string): string {
-  const clientName = c.client_name?.trim() || '-';
-  const campus = c.campus?.trim() || '-';
-  const fgName = photographerName?.trim() || '-';
-  return [
-    `Hai Kak ${clientName}! 👋`,
-    '',
-    `Perkenalkan, saya ${fgName}, fotografer dari *Bestari Graduation* yang akan mendampingi sesi foto wisuda Kakak pada:`,
-    '',
-    `📅 Hari, tanggal : ${formatDayDateIndoLong(c.photo_date)}`,
-    `🎓 Kampus : ${campus}`,
-    `⏰ Waktu : ${formatSessionTimeLabel(c.session_time)}`,
-    '',
-    'Sebelum sesi foto berlangsung, ada beberapa hal yang ingin saya konfirmasi terlebih dahulu:',
-    '',
-    '1. *Meetpoint:* Kakak ingin bertemu di titik mana? Apakah ada spot foto tertentu yang ingin dikunjungi?',
-    '2. *Warna pakaian:* Boleh diinformasikan warna outfit yang akan Kakak gunakan?',
-    '3. *Request foto:* Apakah ada referensi atau pose tertentu yang ingin dicoba? Jika ada, boleh langsung dikirim melalui chat ini.',
-    '4. *Angle foto:* Kakak memiliki preferensi angle kanan, kiri, atau keduanya?',
-    '',
-    'Jika ada kebutuhan khusus lainnya, jangan ragu untuk menyampaikannya, ya, Kak.',
-    '',
-    'Terima kasih dan sampai bertemu di sesi foto nanti! 🤗📸'
-  ].join('\n');
+/** Format chat perkenalan FG ke klien (dikirim H-1). Menggunakan template custom dari Settings bila tersedia. */
+export function buildFgClientChatText(
+  c: FgChatSource,
+  photographerName: string,
+  customTemplate?: string
+): string {
+  const vars: Record<string, string> = {
+    client_name: c.client_name?.trim() || '-',
+    fg_name: photographerName?.trim() || '-',
+    photographer: photographerName?.trim() || '-',
+    photo_date: formatDayDateIndoLong(c.photo_date),
+    session_time: formatSessionTimeLabel(c.session_time),
+    campus: c.campus?.trim() || '-',
+    photo_location: c.photo_location?.trim() || c.campus?.trim() || '-',
+    package_name: c.package_name?.trim() || '-',
+    order_id: c.order_id?.trim() || '-'
+  };
+  const tpl = (customTemplate || '').trim() || DEFAULT_FG_H1_TEMPLATE;
+  return tpl.replace(/\{([a-z_]+)\}/gi, (full, key: string) => {
+    const val = vars[key.toLowerCase()];
+    return val !== undefined ? val : full;
+  });
 }
 
 /** Blok DATA KLIEN + format chat (dipakai tombol "Salin Format Chat" di panel admin). */
-export function buildFgBriefText(c: FgChatSource, photographerName: string): string {
+export function buildFgBriefText(
+  c: FgChatSource,
+  photographerName: string,
+  customTemplate?: string
+): string {
   const cleanPhone = (c.phone || '').replace(/[^\d+]/g, '') || c.phone?.trim() || '-';
   return [
     '*DATA KLIEN*',
@@ -68,15 +84,19 @@ export function buildFgBriefText(c: FgChatSource, photographerName: string): str
     '',
     '*FORMAT CHAT KE KLIEN*',
     '',
-    buildFgClientChatText(c, photographerName)
+    buildFgClientChatText(c, photographerName, customTemplate)
   ].join('\n');
 }
 
 /** Tautan wa.me ke klien dengan format chat sudah terisi. Null bila nomor klien kosong. */
-export function buildFgClientWaLink(c: FgChatSource, photographerName: string): string | null {
+export function buildFgClientWaLink(
+  c: FgChatSource,
+  photographerName: string,
+  customTemplate?: string
+): string | null {
   const digits = (c.phone || '').replace(/\D/g, '');
   if (digits.length < 8) return null;
-  return buildWhatsAppLink(c.phone || '', buildFgClientChatText(c, photographerName));
+  return buildWhatsAppLink(c.phone || '', buildFgClientChatText(c, photographerName, customTemplate));
 }
 
 /** Tautan wa.me tanpa nomor tujuan (pengguna memilih kontak sendiri). */

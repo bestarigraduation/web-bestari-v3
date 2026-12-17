@@ -118,6 +118,7 @@ export interface AutomationContext {
   addons: AddOnItem[];
   profiles: PhotographerProfiles;
   today: string;
+  fgH1Template?: string;
 }
 
 function escapeHtml(text: string): string {
@@ -138,7 +139,7 @@ export function buildSessionEventBody(
   ctx: AutomationContext
 ): CalendarEventBody {
   const fgName = c.photographer?.trim() || 'Tim FG';
-  const waLink = buildFgClientWaLink(c, fgName);
+  const waLink = buildFgClientWaLink(c, fgName, ctx.fgH1Template);
   const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
   const addonsText = addonNames(c, ctx.addons).join(', ') || '-';
   const notesHtml = escapeHtml(c.notes?.trim() || '-').replace(/\r?\n/g, '<br>');
@@ -176,7 +177,7 @@ export function buildSessionEventBody(
   const range = parseSessionRange(c.photo_date, c.session_time);
   const date = normalizeIsoDate(c.photo_date) || ctx.today;
   return {
-    summary: `📸 Sesi Foto: ${c.client_name} · ${c.campus || '-'}`,
+    summary: `📸 BESTARI: ${c.client_name} · ${c.campus || '-'}`,
     location: [c.photo_location, c.campus].filter(Boolean).join(', '),
     description: lines.join('<br>'),
     start: range ? { dateTime: range.start, timeZone: STUDIO_TIME_ZONE } : { date },
@@ -423,7 +424,7 @@ export async function runFgAutomation(
                 const baseBody = buildSessionEventBody(sessionClient, email, ctx);
                 const body: CalendarEventBody = {
                   ...baseBody,
-                  summary: `📸 Sesi ${s.session_no}/${multiSessions.length}: ${c.client_name} · ${c.campus || '-'}`
+                  summary: `📸 BESTARI (Sesi ${s.session_no}/${multiSessions.length}): ${c.client_name} · ${c.campus || '-'}`
                 };
                 const sig = simpleHash(JSON.stringify(body));
                 if (!existingRef || existingRef.sig !== sig) {

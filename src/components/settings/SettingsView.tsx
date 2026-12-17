@@ -46,6 +46,7 @@ import {
   normalizeWhatsapp
 } from '../../utils/adminContact';
 import { buildWhatsAppLink } from '../../utils/formatters';
+import { DEFAULT_FG_H1_TEMPLATE } from '../../utils/fgMessages';
 
 interface SettingsViewProps {
   packages: PackagePlan[];
@@ -177,7 +178,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [templateDraft, setTemplateDraft] = useState<MessageTemplates>(messageTemplates);
   const [templateSavedToast, setTemplateSavedToast] = useState(false);
   const [activeTemplateKey, setActiveTemplateKey] = useState<
-    'dp_followup' | 'booking_confirmed_copy' | 'pelunasan_fg_reminder'
+    'dp_followup' | 'booking_confirmed_copy' | 'pelunasan_fg_reminder' | 'fg_h1_client_reminder'
   >('dp_followup');
 
   // Google Drive config draft state & blueprint collapse toggle
@@ -1233,7 +1234,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {[
                     { id: 'dp_followup', label: '1. Follow Up DP' },
                     { id: 'booking_confirmed_copy', label: '2. Konfirmasi Portal' },
-                    { id: 'pelunasan_fg_reminder', label: '3. Pelunasan & FG' }
+                    { id: 'pelunasan_fg_reminder', label: '3. Pelunasan & FG' },
+                    { id: 'fg_h1_client_reminder', label: '4. Chat FG H-1 (Calendar)' }
                   ].map(item => (
                     <button
                       key={item.id}
@@ -1311,6 +1313,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={templateDraft.pelunasan_fg_reminder}
                     onChange={e =>
                       setTemplateDraft({ ...templateDraft, pelunasan_fg_reminder: e.target.value })
+                    }
+                    className="w-full p-3.5 bg-[#111318] border border-[#292D35] rounded-xl font-mono text-[11px] text-[#F2F1ED] leading-relaxed focus:outline-none focus:border-[#C5A572]"
+                  />
+                </div>
+              )}
+
+              {activeTemplateKey === 'fg_h1_client_reminder' && (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-[#9296A0]">
+                    Teks ini otomatis terisi pada link <span className="text-[#D8C49D] font-semibold">Chat klien H-1</span> di undangan Google Calendar fotografer.
+                  </p>
+                  <div className="text-[11px] font-mono text-[#9296A0]">
+                    Variabel: {'{client_name}'}, {'{fg_name}'}, {'{photo_date}'}, {'{session_time}'},{' '}
+                    {'{campus}'}, {'{photo_location}'}, {'{package_name}'}, {'{order_id}'}
+                  </div>
+                  <textarea
+                    rows={7}
+                    value={templateDraft.fg_h1_client_reminder ?? DEFAULT_FG_H1_TEMPLATE}
+                    onChange={e =>
+                      setTemplateDraft({ ...templateDraft, fg_h1_client_reminder: e.target.value })
                     }
                     className="w-full p-3.5 bg-[#111318] border border-[#292D35] rounded-xl font-mono text-[11px] text-[#F2F1ED] leading-relaxed focus:outline-none focus:border-[#C5A572]"
                   />

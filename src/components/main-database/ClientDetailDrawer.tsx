@@ -266,7 +266,11 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   const handleCopyPhotographerChat = async () => {
-    const briefMessage = buildFgBriefText(client, client.photographer?.trim() || '-');
+    const briefMessage = buildFgBriefText(
+      client,
+      client.photographer?.trim() || '-',
+      messageTemplates.fg_h1_client_reminder
+    );
     await copyTextToClipboard(briefMessage);
     setCopiedBrief(true);
     setTimeout(() => setCopiedBrief(false), 2000);

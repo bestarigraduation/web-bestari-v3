@@ -275,6 +275,8 @@ export interface MessageTemplates {
   dp_followup: string;
   booking_confirmed_copy: string;
   pelunasan_fg_reminder: string;
+  /** Template pesan WhatsApp H-1 dari FG ke klien (dilampirkan di Google Calendar & Portal FG). */
+  fg_h1_client_reminder?: string;
   /** Nomor WhatsApp admin (08xx...). Dipakai semua tombol "Hubungi Admin". */
   admin_whatsapp?: string;
 }

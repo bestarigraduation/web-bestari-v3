@@ -590,10 +590,14 @@ export async function syncSnapshotToSupabase(
       if (error) throw new Error(`[studio_settings] ${error.message}`);
     }
 
+    const photographersWithEmail = snapshot.photographers.slice(0, 100).map(fg => {
+      const email = snapshot.photographerProfiles?.[fg]?.email?.trim();
+      return email ? `${fg} (${email})` : fg;
+    });
     const fgBoardRow = sanitizeForDb({
       board_hash: fgBoardHash,
       selected_year: Math.round(Number(snapshot.selectedYear || 2027)),
-      photographers: snapshot.photographers.slice(0, 100),
+      photographers: photographersWithEmail,
       updated_at: new Date().toISOString()
     });
     const fgBoardSig = JSON.stringify({
