@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ClientBooking, Transaction } from '../../types';
 import { formatRupiah } from '../../utils/formatters';
+import { supabase } from '../../lib/supabase';
 import { CountUp } from '../common/CountUp';
 import { FavoriteHours } from './FavoriteHours';
 
@@ -197,9 +198,18 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           comment: c.feedback_comment
         }));
 
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (supabase) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData?.session?.access_token;
+        if (accessToken) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
+      }
+
       const res = await fetch('/api/ai/insights', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         credentials: 'include',
         body: JSON.stringify({
           selectedYear,

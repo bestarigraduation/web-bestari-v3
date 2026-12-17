@@ -272,20 +272,30 @@ function getAuthenticatedFg(req: express.Request): { role: string } | null {
   return { role: 'fg' };
 }
 
-function requireAdminSession(
+async function requireAdminSession(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction
-): void {
+): Promise<void> {
   const admin = getAuthenticatedAdmin(req);
-  if (!admin) {
-    res.status(401).json({
-      ok: false,
-      error: 'Sesi admin tidak valid atau sudah berakhir. Silakan login kembali.'
-    });
+  if (admin) {
+    next();
     return;
   }
-  next();
+
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token && (await verifySupabaseAdminAccessToken(token))) {
+      next();
+      return;
+    }
+  }
+
+  res.status(401).json({
+    ok: false,
+    error: 'Sesi admin tidak valid atau sudah berakhir. Silakan login kembali.'
+  });
 }
 
 let writeQueue: Promise<void> = Promise.resolve();
@@ -1257,7 +1267,7 @@ ULASAN KLIEN TERBARU:
 ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: ${r.photographer || '-'}) [${r.rating ?? '-'}★]: "${r.comment || '-'}"`).join('\n') || '- Belum ada komentar ulasan'}`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
           systemInstruction:
@@ -1273,7 +1283,7 @@ ${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: 
 
       res.json({
         ok: true,
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-2.5-flash',
         generatedAt: new Date().toISOString(),
         report
       });
