@@ -190,6 +190,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
         dayShort: dayLabels[d.getDay()],
         dayNum: d.getDate(),
         monthShort: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(d),
+        yearNum: d.getFullYear(),
         isToday: iso === todayStr,
         sessions: daySessions
       };
@@ -559,32 +560,32 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
 
   return (
     <div className="dashboard-container-90 space-y-4 sm:space-y-6 font-ui-inter">
-      {/* ABOVE THE FOLD: Hero + Need Attention + Live Map (8 cols) and KALENDER + Trend Chart + Editing (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-164px)]">
-        {/* HERO CARD: Left Spaced Copy + Flush Right Enlarged Portrait & 24h Flip-Clock */}
-        <section className="lg:col-span-8 lg:row-start-1 bestari-hero-glass relative overflow-hidden rounded-[20px] flex flex-col md:flex-row">
+      {/* ABOVE THE FOLD: Left (4 cols: KALENDER + Grafik + Editing) & Right (8 cols: Compact Hero + Need Attention & Map) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-188px)] lg:pb-2">
+        {/* HERO CARD (Right 8 cols on desktop, top on mobile): Compact Height + Flush Right Portrait & 24h Flip-Clock */}
+        <section className="lg:col-span-8 lg:col-start-5 lg:row-start-1 lg:h-[268px] bestari-hero-glass relative overflow-hidden rounded-[20px] flex flex-col md:flex-row">
           <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-45">
-            <EmberSparks count={10} rise="-260px" />
+            <EmberSparks count={10} rise="-240px" />
           </div>
 
           {/* Left Copy & Quick Actions Column */}
-          <div className="relative z-10 flex-1 min-w-0 p-4 sm:p-6 lg:pl-8 lg:pr-6 lg:py-7 flex flex-col justify-between gap-5 sm:gap-6">
+          <div className="relative z-10 flex-1 min-w-0 p-4 sm:px-6 sm:py-5 lg:pl-7 lg:pr-6 lg:py-5 flex flex-col justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-[9.5px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-[#D9B878] mb-4 sm:mb-5">
+              <div className="flex items-center gap-2 text-[9.5px] sm:text-[10.5px] font-bold tracking-[0.14em] uppercase text-[#D9B878] mb-3 sm:mb-3.5">
                 <span className="hidden sm:block h-px w-6 bg-[#D9B878]" aria-hidden="true" />
                 <span>Command Center</span>
               </div>
 
-              <h1 className="font-display-figtree text-[22px] sm:text-[31px] lg:text-[36px] font-bold leading-[1.14] tracking-[-0.025em] text-[#F6F1E6]">
+              <h1 className="font-display-figtree text-[22px] sm:text-[29px] lg:text-[34px] font-bold leading-[1.12] tracking-[-0.025em] text-[#F6F1E6]">
                 Make Today Amazing,{' '}
                 <span className="text-[#E2C185] whitespace-nowrap">Be Star!</span>
               </h1>
 
-              <blockquote className="mt-4 sm:mt-5 sm:border-l-2 sm:border-[#D9B878]/65 sm:pl-4">
-                <p className="text-[12px] sm:text-[14.5px] italic text-[#CFD4E0] leading-relaxed max-w-[46ch]">
+              <blockquote className="mt-3 sm:mt-3.5 sm:border-l-2 sm:border-[#D9B878]/65 sm:pl-3.5">
+                <p className="text-[12px] sm:text-[14px] italic text-[#CFD4E0] leading-snug max-w-[46ch]">
                   “Your time is limited, so don't waste it living someone else's life.”
                 </p>
-                <footer className="mt-1.5 text-[11.5px] sm:text-[13px] font-semibold not-italic text-[#E2C185]">
+                <footer className="mt-1 text-[11.5px] sm:text-[12.5px] font-semibold not-italic text-[#E2C185]">
                   — Steve Jobs.
                 </footer>
               </blockquote>
@@ -595,7 +596,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewBookingModal}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-full text-[12px] font-bold text-[#0B0C0F] bg-gradient-to-br from-[#E2C185] to-[#C7A362] shadow-[inset_0_1px_0_rgba(255,250,235,0.45),0_10px_24px_-10px_rgba(217,184,120,0.7)] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 rounded-full text-[12px] font-bold text-[#0B0C0F] bg-gradient-to-br from-[#E2C185] to-[#C7A362] shadow-[inset_0_1px_0_rgba(255,250,235,0.45),0_10px_24px_-10px_rgba(217,184,120,0.7)] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Tambah Booking</span>
@@ -604,7 +605,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('requests')}
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-[12px] font-medium text-[#ECE9E2] bg-[#141926]/65 hover:bg-[#1E2538]/80 backdrop-blur-xl border border-white/[0.15] transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full text-[12px] font-medium text-[#ECE9E2] bg-[#141926]/65 hover:bg-[#1E2538]/80 backdrop-blur-xl border border-white/[0.15] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Inbox className="w-3.5 h-3.5 text-[#D9B878] shrink-0" aria-hidden="true" />
                 <span>Requests ({requests.length})</span>
@@ -613,7 +614,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewTransactionModal}
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-[12px] font-medium text-[#ECE9E2] bg-[#141926]/65 hover:bg-[#1E2538]/80 backdrop-blur-xl border border-white/[0.15] transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full text-[12px] font-medium text-[#ECE9E2] bg-[#141926]/65 hover:bg-[#1E2538]/80 backdrop-blur-xl border border-white/[0.15] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <DollarSign className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>Catat Transaksi</span>
@@ -622,7 +623,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('database')}
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-[12px] font-medium text-[#ECE9E2] bg-[#141926]/65 hover:bg-[#1E2538]/80 backdrop-blur-xl border border-white/[0.15] transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full text-[12px] font-medium text-[#ECE9E2] bg-[#141926]/65 hover:bg-[#1E2538]/80 backdrop-blur-xl border border-white/[0.15] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Search className="w-3.5 h-3.5 text-[#9CA1AD] shrink-0" aria-hidden="true" />
                 <span>Cari Klien</span>
@@ -630,20 +631,20 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             </div>
           </div>
 
-          {/* Right Editorial Column: Flush Top/Right Enlarged Portrait (Raised Head) + 24-Hour Flip Clock */}
-          <div className="relative z-10 w-full md:w-[252px] xl:w-[274px] shrink-0 border-t md:border-t-0 md:border-l border-white/[0.12] bg-[#0B0E17]/40 flex flex-row md:flex-col items-stretch">
-            <div className="relative flex-1 min-h-[140px] sm:min-h-[195px] md:min-h-[212px] overflow-hidden bg-[#0D1017]">
+          {/* Right Editorial Column: Compact Enlarged Portrait (Raised Head) + 24-Hour Flip Clock */}
+          <div className="relative z-10 w-full md:w-[238px] xl:w-[254px] shrink-0 border-t md:border-t-0 md:border-l border-white/[0.12] bg-[#0B0E17]/40 flex flex-row md:flex-col items-stretch min-h-0">
+            <div className="relative flex-1 min-h-0 h-[136px] sm:h-[170px] md:h-auto overflow-hidden bg-[#0D1017]">
               <img
                 src="/images/bestari/hero-portrait.webp"
                 alt="Potret wisudawan Bestari Graduation"
-                width={274}
-                height={230}
+                width={254}
+                height={184}
                 fetchPriority="high"
                 className="w-full h-full object-cover object-[center_36%] scale-[1.12] origin-[center_30%]"
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-10 pointer-events-none"
+                className="absolute inset-x-0 bottom-0 h-8 pointer-events-none"
                 style={{
                   background: 'linear-gradient(180deg, rgba(11,14,23,0) 0%, rgba(11,14,23,0.72) 100%)'
                 }}
@@ -653,25 +654,25 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             {/* 24-Hour Flip Clock (HH : MM only, no seconds, no date) */}
             <div
               aria-label={`Jam saat ini ${clockTime.hours}:${clockTime.minutes}`}
-              className="px-4 py-3 md:px-3 md:py-2.5 border-l md:border-l-0 md:border-t border-white/[0.12] bg-[#0B0E17]/65 backdrop-blur-xl flex items-center justify-center gap-1.5 shrink-0"
+              className="px-3.5 py-2.5 md:px-3 md:py-2 border-l md:border-l-0 md:border-t border-white/[0.12] bg-[#0B0E17]/65 backdrop-blur-xl flex items-center justify-center gap-1.5 shrink-0"
             >
-              <span className="bestari-flip-tile w-[56px] h-[44px] sm:w-[64px] sm:h-[48px] flex items-center justify-center font-figure-inter text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#F6F1E6] leading-none select-none">
+              <span className="bestari-flip-tile w-[50px] h-[38px] sm:w-[54px] sm:h-[40px] flex items-center justify-center font-figure-inter text-[23px] sm:text-[25px] font-bold tracking-[-0.03em] text-[#F6F1E6] leading-none select-none">
                 {clockTime.hours}
               </span>
-              <span className="font-figure-inter text-[24px] sm:text-[26px] font-bold text-[#E2C185] leading-none pb-0.5 select-none">
+              <span className="font-figure-inter text-[21px] sm:text-[23px] font-bold text-[#E2C185] leading-none pb-0.5 select-none">
                 :
               </span>
-              <span className="bestari-flip-tile w-[56px] h-[44px] sm:w-[64px] sm:h-[48px] flex items-center justify-center font-figure-inter text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#F6F1E6] leading-none select-none">
+              <span className="bestari-flip-tile w-[50px] h-[38px] sm:w-[54px] sm:h-[40px] flex items-center justify-center font-figure-inter text-[23px] sm:text-[25px] font-bold tracking-[-0.03em] text-[#F6F1E6] leading-none select-none">
                 {clockTime.minutes}
               </span>
             </div>
           </div>
         </section>
 
-        {/* RIGHT COLUMN: 1. KALENDER (7 Days) -> 2. TREN SESI FOTO -> 3. EDITING */}
-        <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 flex flex-col gap-3.5 sm:gap-[18px] min-w-0">
-          {/* 1. KALENDER (7-Day Interactive Photo Session Strip) */}
-          <section className="bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col gap-3">
+        {/* LEFT COLUMN (Desktop lg+): 1. Compact KALENDER -> 2. Balanced TREN SESI FOTO -> 3. Taller EDITING */}
+        <div className="lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:row-span-2 flex flex-col gap-3.5 sm:gap-[18px] min-w-0">
+          {/* 1. KALENDER (Fixed Compact Height: 7-Day Strip + 1-Line Count with Year) */}
+          <section className="bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-3.5 flex flex-col gap-2.5 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-[11px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#C8CDD8]">
@@ -728,7 +729,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                     type="button"
                     data-no-scale
                     onClick={() => setSelectedCalendarDate(day.iso)}
-                    className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl border transition-all cursor-pointer ${
+                    className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-gradient-to-b from-[#E2C488] to-[#C8A565] text-[#0B0D12] border-[#EBCF98] shadow-[0_6px_16px_-6px_rgba(217,184,120,0.7)]'
                         : day.isToday
@@ -737,13 +738,13 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                     }`}
                   >
                     <span
-                      className={`text-[9.5px] font-semibold uppercase tracking-[0.04em] ${
+                      className={`text-[9px] font-semibold uppercase tracking-[0.04em] ${
                         isSelected ? 'text-[#0B0D12]/80' : 'text-[#9AA1B2]'
                       }`}
                     >
                       {day.dayShort}
                     </span>
-                    <span className="font-figure-inter text-[14px] font-bold leading-tight mt-0.5">
+                    <span className="font-figure-inter text-[13.5px] font-bold leading-tight mt-0.5">
                       {day.dayNum}
                     </span>
                     <span className="mt-1 h-[5px] flex items-center gap-0.5">
@@ -765,77 +766,53 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               })}
             </div>
 
-            {/* Session List for Selected Day (or Next 7 Days fallback if selected day is empty) */}
-            <div className="space-y-1.5 pt-1 border-t border-white/[0.08]">
-              {selectedDayObj && selectedDayObj.sessions.length > 0 ? (
-                selectedDayObj.sessions.slice(0, 3).map(s => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    data-no-scale
-                    onClick={() => onSelectClient(s)}
-                    className="w-full text-left px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] flex items-center justify-between gap-2 transition-colors cursor-pointer group"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-semibold text-[#F6F1E6] truncate">
-                        {s.client_name}
-                      </div>
-                      <div className="text-[11px] text-[#A8AEBC] truncate">
-                        {s.session_time || 'Jam fleksibel'} · {s.campus || '-'}
-                      </div>
-                    </div>
-                    <ArrowRight
-                      className="w-3.5 h-3.5 text-[#D9B878] shrink-0 group-hover:translate-x-0.5 transition-transform"
-                      aria-hidden="true"
-                    />
-                  </button>
-                ))
-              ) : calendarWeekSessions.length > 0 ? (
-                <>
-                  <div className="text-[10.5px] text-[#9FA5B5] px-0.5">
-                    Tidak ada sesi tgl {selectedDayObj?.dayNum} {selectedDayObj?.monthShort} · Jadwal 7 hari ini:
-                  </div>
-                  {calendarWeekSessions.slice(0, 2).map(s => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      data-no-scale
-                      onClick={() => onSelectClient(s)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] flex items-center justify-between gap-2 transition-colors cursor-pointer group"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[12px] font-semibold text-[#F6F1E6] truncate">
-                          {s.client_name}{' '}
-                          <span className="font-normal text-[#E2C185]">· {formatShortDate(s.photo_date)}</span>
-                        </div>
-                        <div className="text-[10.5px] text-[#A8AEBC] truncate">
-                          {s.session_time || '-'} · {s.campus || '-'}
-                        </div>
-                      </div>
-                      <ArrowRight
-                        className="w-3.5 h-3.5 text-[#D9B878] shrink-0 group-hover:translate-x-0.5 transition-transform"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  ))}
-                </>
-              ) : (
-                <div className="py-2 px-1 flex items-center justify-between gap-2 text-[11.5px] text-[#9FA5B5]">
-                  <span>Belum ada sesi foto di 7 hari ini.</span>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('upcoming-sessions')}
-                    className="text-[#E2C185] font-semibold hover:underline cursor-pointer shrink-0"
-                  >
-                    Semua Jadwal
-                  </button>
-                </div>
-              )}
+            {/* Compact 1-Line Summary Bar (Includes Day, Date, Month, Year - Never expands tall) */}
+            <div className="px-3 py-2 rounded-xl bg-white/[0.045] border border-white/[0.09] flex items-center justify-between gap-2 text-[12px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    selectedDayObj && selectedDayObj.sessions.length > 0
+                      ? 'bg-[#E2C185]'
+                      : 'bg-white/25'
+                  }`}
+                />
+                <span className="truncate">
+                  {selectedDayObj && selectedDayObj.sessions.length > 0 ? (
+                    <>
+                      <span className="font-semibold text-[#F6F1E6]">
+                        {selectedDayObj.sessions.length} sesi foto
+                      </span>
+                      <span className="text-[#A8AEBC]">
+                        {' '}· {selectedDayObj.dayShort}, {selectedDayObj.dayNum} {selectedDayObj.monthShort} {selectedDayObj.yearNum}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-medium text-[#C8CDD8]">Tidak ada sesi foto</span>
+                      {selectedDayObj && (
+                        <span className="text-[#9AA1B2]">
+                          {' '}· {selectedDayObj.dayShort}, {selectedDayObj.dayNum} {selectedDayObj.monthShort} {selectedDayObj.yearNum}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => scrollToSection('upcoming-sessions')}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E2C185] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <span>Lihat jadwal</span>
+                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </button>
             </div>
           </section>
 
-          {/* 2. TREN SESI FOTO (Middle Card) */}
-          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-[16px] flex flex-col gap-2">
+          {/* 2. TREN SESI FOTO (Balanced Medium Height) */}
+          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col gap-2 shrink-0">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-[#B4BAC8]">
@@ -853,7 +830,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('database')}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-[12px] font-semibold text-[#E2C185] hover:underline cursor-pointer min-h-[30px] shrink-0"
+                className="inline-flex items-center gap-1 text-[11px] sm:text-[12px] font-semibold text-[#E2C185] hover:underline cursor-pointer min-h-[28px] shrink-0"
               >
                 <span>Main Database</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -937,8 +914,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             </button>
           </section>
 
-          {/* 3. EDITING (Bottom Card) */}
-          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[168px]">
+          {/* 3. EDITING (Given extra breathing height from Grafik) */}
+          <section className="bestari-glass rounded-[20px] p-4 sm:px-6 sm:pt-5 sm:pb-6 flex-1 flex flex-col min-h-[148px] lg:min-h-[210px]">
             <div className="hidden sm:flex items-center justify-between">
               <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#B4BAC8]">Editing</h2>
               <button
@@ -950,7 +927,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 <PenLine className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
+            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1">
               <button
                 type="button"
                 data-no-scale
@@ -958,15 +935,15 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 className="w-[82px] sm:w-[138px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
               >
                 <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#B4BAC8]">Editing</span>
-                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[84px] font-bold leading-[0.9] tracking-[-0.05em] text-[#F6F1E6] mt-1 sm:mt-0">
+                <span className="font-figure-inter text-[44px] sm:text-[74px] xl:text-[86px] font-bold leading-[0.9] tracking-[-0.05em] text-[#F6F1E6] mt-1 sm:mt-0">
                   <CountUp value={activeEditing.length} />
                 </span>
-                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#B0B6C4] whitespace-nowrap">
+                <span className="mt-2 sm:mt-3 text-[10px] sm:text-[11.5px] text-[#B0B6C4] whitespace-nowrap">
                   <span className="hidden sm:inline">{editingDeadlinesNear.length} dekat SLA · </span>
                   <span className="text-[#E2C185] font-semibold">Max 10 hari</span>
                 </span>
               </button>
-              <div className="flex-1 min-w-0 self-stretch border-l border-white/[0.1] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
+              <div className="flex-1 min-w-0 self-stretch border-l border-white/[0.1] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2.5 sm:gap-3.5">
                 {editingPreview.length === 0 ? (
                   <span className="text-[12px] text-[#9DA3B3]">Tidak ada antrean editing.</span>
                 ) : (
@@ -993,8 +970,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           </section>
         </div>
 
-        {/* MIDDLE PAIR: Dense Need Attention + Zoomed-Out Live Weather Map */}
-        <div className="lg:col-span-8 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-[18px] min-w-0">
+        {/* MIDDLE PAIR (Right 8 cols below compact Hero): Dense Need Attention + Zoomed-Out Live Weather Map */}
+        <div className="lg:col-span-8 lg:col-start-5 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-[18px] min-w-0">
           <div className="order-1 md:order-2 flex">
             <div className="w-full flex flex-col [&>section]:flex-1">
               <LiveWeatherMapCard />
