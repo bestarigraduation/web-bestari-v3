@@ -3,6 +3,7 @@ import { findOrphanTransactions, isTransactionOfClient } from '../utils/transact
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClientBooking,
+  ClientSessionItem,
   BookingRequest,
   Transaction,
   AddOnItem,
@@ -10,6 +11,8 @@ import {
   AuditEventType,
   PackagePlan,
   SystemNotification,
+  ClientChangeRequest,
+  ClientChangeRequestProposal,
   PaymentStatus,
   MessageTemplates,
   DriveConfigSettings,
@@ -47,6 +50,9 @@ import {
   getDriveAccessToken,
   uploadInvoicePdfToDriveFolder,
   createStructuredClientDriveFolders,
+  ensureMultiSessionDriveSubfolders,
+  moveClientDriveFolderToDatePath,
+  isPlaceholderDriveFolder,
   lockClientGallerySubfoldersToViewer,
   buildClientDrivePathParts,
   DEFAULT_MAIN_DRIVE_URL,
@@ -732,11 +738,63 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
                   feedback_skipped: true,
                   updated_at: nowIso
                 };
+              } else if (sub.action === 'request_edit') {
+                let parsed: { reason?: string; proposed?: ClientChangeRequestProposal } = {};
+                try {
+                  parsed = sub.comment ? JSON.parse(sub.comment) : {};
+                } catch {
+                  parsed = { reason: sub.comment || '' };
+                }
+                const proposed = parsed.proposed || {};
+                const changeReq: ClientChangeRequest = {
+                  id: sub.id,
+                  status: 'pending',
+                  requested_at: sub.created_at || nowIso,
+                  reason: (parsed.reason || '').trim() || undefined,
+                  proposed,
+                  previous: {
+                    photo_date: updated.photo_date,
+                    session_time: updated.session_time,
+                    campus: updated.campus,
+                    photo_location: updated.photo_location,
+                    package_name: updated.package_name,
+                    notes: updated.notes
+                  }
+                };
+                updated = {
+                  ...updated,
+                  fg_workflow: {
+                    ...(updated.fg_workflow || {}),
+                    change_request: changeReq
+                  },
+                  updated_at: nowIso
+                };
               }
             }
             return updated;
           })
         );
+
+        const editSubs = pending.filter(p => p.action === 'request_edit');
+        if (editSubs.length > 0) {
+          setNotifications(prev => [
+            ...editSubs.map(sub => {
+              const target = clientsRef.current.find(c => c.id === sub.client_id);
+              const name = target?.client_name || 'Klien';
+              return {
+                id: `notif-edit-${sub.id}`,
+                type: 'upcoming_session' as const,
+                title: `Pengajuan Edit Data · ${name}`,
+                message: `${name} mengajukan perubahan jadwal/data melalui Portal Klien. Silakan periksa dan ACC atau tolak.`,
+                timestamp: sub.created_at || nowIso,
+                read: false,
+                order_id: target?.order_id,
+                client_id: sub.client_id
+              };
+            }),
+            ...prev
+          ].slice(0, 100));
+        }
 
         void deleteProcessedQueueDocs(
           'portal_submissions',
@@ -1327,6 +1385,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const req = requests.find(r => r.id === requestId);
     if (!req) return null;
 
+    // Jika klien memesan >1 sesi di tanggal yang sama (group_id & photo_date sama), gabungkan jadi 1 ID & 1 PIN!
+    const sameDayGroup =
+      req.group_id && req.photo_date
+        ? requests
+            .filter(
+              r =>
+                r.group_id === req.group_id &&
+                r.photo_date === req.photo_date &&
+                r.status !== 'expired' &&
+                r.status !== 'confirmed'
+            )
+            .sort((a, b) => (a.session_no || 0) - (b.session_no || 0))
+        : [req];
+    const targetReqs = sameDayGroup.length > 1 ? sameDayGroup : [req];
+    const isMultiSession = targetReqs.length > 1;
+
     // Tahun database mengikuti tahun tanggal foto klien (otomatis membuat bagian tahun baru bila belum ada)
     const photoYear = req.photo_date ? Number(String(req.photo_date).slice(0, 4)) : NaN;
     const targetYear =
@@ -1347,18 +1421,72 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }
     const newOrderId = generateBookingId(nextSeq, bookingDateStr);
     const pin = generatePinFromDate(bookingDateStr);
-    const pkg = packages.find(p => p.id === req.package_id) || {
-      name: req.package_name,
-      price: 325000,
-      edit_quota: 30
-    };
-
     const client3DigitId = String(nextSeq).padStart(3, '0');
 
+    const resolvePkg = (r: BookingRequest) =>
+      packages.find(p => p.id === r.package_id) || {
+        name: r.package_name,
+        price: r.package_price || 325000,
+        edit_quota: 30
+      };
+
+    const sessionItems: ClientSessionItem[] | undefined = isMultiSession
+      ? targetReqs.map((r, idx) => {
+          const rPkg = resolvePkg(r);
+          const rAddonQuota = (r.selected_addons || []).reduce((sum, addonName) => {
+            const matched = addons.find(a => a.name === addonName);
+            return sum + (matched?.edit_quota_addition || 0);
+          }, 0);
+          return {
+            id: `s${idx + 1}`,
+            session_no: idx + 1,
+            package_id: r.package_id,
+            package_name: r.package_name,
+            package_price: rPkg.price,
+            edit_quota: rPkg.edit_quota + rAddonQuota,
+            selected_addons: r.selected_addons || [],
+            session_time: r.session_time || '10:00 - 11:30',
+            photo_location: r.photo_location || `Kampus ${r.campus}`,
+            photographer: 'Belum Ditugaskan',
+            notes: r.notes || '',
+            file_uploaded: false
+          };
+        })
+      : undefined;
+
+    const primaryPkg = resolvePkg(req);
     const extraAddonQuota = (req.selected_addons || []).reduce((sum, addonName) => {
       const matched = addons.find(a => a.name === addonName);
       return sum + (matched?.edit_quota_addition || 0);
     }, 0);
+
+    const combinedPackageName = isMultiSession
+      ? targetReqs.map(r => r.package_name).join(' + ')
+      : req.package_name;
+    const combinedPackagePrice = isMultiSession
+      ? targetReqs.reduce((s, r) => s + resolvePkg(r).price, 0)
+      : primaryPkg.price;
+    const combinedTotalPrice = isMultiSession
+      ? targetReqs.reduce((s, r) => s + (r.total_price || resolvePkg(r).price), 0)
+      : req.total_price || primaryPkg.price;
+    const combinedEditQuota = isMultiSession && sessionItems
+      ? sessionItems.reduce((s, item) => s + item.edit_quota, 0)
+      : primaryPkg.edit_quota + extraAddonQuota;
+    const combinedAddons = Array.from(
+      new Set(targetReqs.flatMap(r => r.selected_addons || []))
+    );
+    const combinedSessionTime = isMultiSession
+      ? targetReqs.map(r => r.session_time || '10:00 - 11:30').join(' & ')
+      : req.session_time || '10:00 - 11:30';
+    const combinedLocation = isMultiSession
+      ? Array.from(new Set(targetReqs.map(r => r.photo_location || `Kampus ${r.campus}`))).join(' / ')
+      : req.photo_location || `Kampus ${req.campus}`;
+    const combinedNotes = isMultiSession
+      ? targetReqs
+          .map((r, idx) => (r.notes ? `Sesi ${idx + 1}: ${r.notes}` : ''))
+          .filter(Boolean)
+          .join(' | ')
+      : req.notes || '';
 
     const draftForPath: ClientBooking = {
       id: `c-${Date.now()}`,
@@ -1369,16 +1497,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       status: 'confirmed',
       booking_date: bookingDateStr,
       photo_date: req.photo_date || '',
-      session_time: req.session_time || '10:00 - 11:30',
+      session_time: combinedSessionTime,
       region_id: req.region,
       package_id: req.package_id,
-      package_name: req.package_name,
-      package_price: pkg.price,
-      total_price: req.total_price || pkg.price,
-      selected_addons: req.selected_addons || [],
+      package_name: combinedPackageName,
+      package_price: combinedPackagePrice,
+      total_price: combinedTotalPrice,
+      selected_addons: combinedAddons,
       client_name: req.client_name,
       campus: req.campus,
-      photo_location: req.photo_location || `Kampus ${req.campus}`,
+      photo_location: combinedLocation,
       photographer: 'Belum Ditugaskan',
       phone: req.phone,
       instagram: req.instagram || '',
@@ -1387,15 +1515,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       file_uploaded: false,
       selection_submitted: false,
       editing_finished: false,
-      notes: req.notes || '',
+      notes: combinedNotes,
       drive_folder_url: `https://drive.google.com/drive/folders/bestari-2027-${encodeURIComponent(
         req.client_name
       )}`,
       drive_folder_id: `folder_${newOrderId}`,
-      edit_quota: pkg.edit_quota + extraAddonQuota,
+      edit_quota: combinedEditQuota,
       portal_pin_hash: `hash_${pin}`,
       portal_pin_display: pin,
       unique_token: `token_${Math.random().toString(36).substring(2, 10)}`,
+      sessions: sessionItems,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -1416,12 +1545,15 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       amount: 100000,
       payment_method: 'Transfer Bank (Verified)',
       status: 'verified',
-      admin_notes: 'DP Booking awal diverifikasi otomatis saat konfirmasi',
+      admin_notes: isMultiSession
+        ? `DP Booking gabungan (${targetReqs.length} sesi di hari yang sama) diverifikasi otomatis`
+        : 'DP Booking awal diverifikasi otomatis saat konfirmasi',
       created_at: new Date().toISOString()
     };
 
+    const removedReqIds = new Set(targetReqs.map(r => r.id));
     setClients(prev => [newClient, ...prev]);
-    setRequests(prev => prev.filter(r => r.id !== requestId));
+    setRequests(prev => prev.filter(r => !removedReqIds.has(r.id)));
     setTransactions(prev => [dpTx, ...prev]);
 
     addLog({
@@ -1429,7 +1561,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       event_type: 'state_transition',
       from_status: 'booking_request',
       to_status: 'confirmed',
-      details: `Status changed from Booking Request to Booking Confirmed (PIN Portal: ${pin})`,
+      details: isMultiSession
+        ? `Status changed from ${targetReqs.length} Booking Requests (hari sama) menjadi 1 Booking Confirmed (PIN Portal: ${pin})`
+        : `Status changed from Booking Request to Booking Confirmed (PIN Portal: ${pin})`,
       order_id: newOrderId,
       client_id: newClient.id,
       client_name: newClient.client_name
@@ -1442,6 +1576,70 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   };
 
   // 2. Update Client Details & Track Every State Transition Cleanly
+  const moveClientDriveFolderIfNeeded = useCallback(
+    async (clientId: string, targetClient: ClientBooking) => {
+      if (!targetClient.drive_folder_url || isPlaceholderDriveFolder(targetClient.drive_folder_url)) {
+        return;
+      }
+
+      const res = await moveClientDriveFolderToDatePath({
+        client: targetClient,
+        mainDriveUrl: driveConfig.main_drive_url
+      });
+
+      if (res.ok) {
+        const nowIso = new Date().toISOString();
+        setClients(prev =>
+          prev.map(c => {
+            if (c.id !== clientId) return c;
+            const nextWf = { ...(c.fg_workflow || {}) };
+            delete nextWf.drive_move_pending;
+            return {
+              ...c,
+              drive_folder_path: res.fullPath || c.drive_folder_path,
+              drive_folder_url: res.clientFolderUrl || c.drive_folder_url,
+              fg_workflow: Object.keys(nextWf).length > 0 ? nextWf : undefined,
+              updated_at: nowIso
+            };
+          })
+        );
+
+        if (res.moved) {
+          addLog({
+            action: 'Folder Drive Dipindahkan',
+            event_type: 'data_update',
+            details: `Folder Drive ${targetClient.client_name} (beserta JPG, Edited Photos, RAW, dan Announcement) otomatis dipindahkan ke ${res.fullPath}. Link folder tetap sama.`,
+            order_id: targetClient.order_id,
+            client_id: targetClient.id,
+            client_name: targetClient.client_name
+          });
+        }
+      } else if (res.reason === 'no_token' || res.reason === 'api_error') {
+        setClients(prev =>
+          prev.map(c =>
+            c.id === clientId
+              ? {
+                  ...c,
+                  fg_workflow: { ...(c.fg_workflow || {}), drive_move_pending: true }
+                }
+              : c
+          )
+        );
+      }
+    },
+    [driveConfig.main_drive_url]
+  );
+
+  // Otomatis coba ulang pemindahan folder Drive yang sempat tertunda begitu admin menghubungkan Google Drive
+  useEffect(() => {
+    if (!isDriveConnected) return;
+    const pendingMoves = clientsRef.current.filter(c => c.fg_workflow?.drive_move_pending);
+    if (pendingMoves.length === 0) return;
+    pendingMoves.forEach(c => {
+      void moveClientDriveFolderIfNeeded(c.id, c);
+    });
+  }, [isDriveConnected, moveClientDriveFolderIfNeeded]);
+
   const updateClient = (
     clientId: string,
     updates: Partial<ClientBooking>,
@@ -1451,9 +1649,68 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     if (!existingClient) return;
 
     const nowIso = new Date().toISOString();
+    const mergedClient: ClientBooking = { ...existingClient, ...updates, updated_at: nowIso };
+    const shouldMoveDrive =
+      Boolean(mergedClient.drive_folder_url) &&
+      !isPlaceholderDriveFolder(mergedClient.drive_folder_url) &&
+      ((updates.photo_date !== undefined && updates.photo_date !== existingClient.photo_date) ||
+        (updates.client_name !== undefined && updates.client_name !== existingClient.client_name) ||
+        (updates.campus !== undefined && updates.campus !== existingClient.campus));
+
+    const nextDrivePath = shouldMoveDrive
+      ? buildClientDrivePathParts(mergedClient).fullPath
+      : mergedClient.drive_folder_path;
+
     setClients(prev =>
-      prev.map(c => (c.id === clientId ? { ...c, ...updates, updated_at: nowIso } : c))
+      prev.map(c =>
+        c.id === clientId
+          ? {
+              ...c,
+              ...updates,
+              ...(shouldMoveDrive ? { drive_folder_path: nextDrivePath } : {}),
+              updated_at: nowIso
+            }
+          : c
+      )
     );
+
+    if (shouldMoveDrive) {
+      void moveClientDriveFolderIfNeeded(clientId, {
+        ...mergedClient,
+        drive_folder_path: nextDrivePath
+      });
+    }
+
+    if (
+      Array.isArray(mergedClient.sessions) &&
+      mergedClient.sessions.length > 1 &&
+      mergedClient.sessions.some(s => !s.drive_jpg_subfolder_url || !s.drive_raw_subfolder_url) &&
+      getDriveAccessToken()
+    ) {
+      void ensureMultiSessionDriveSubfolders(mergedClient).then(subs => {
+        if (!subs.length) return;
+        setClients(prev =>
+          prev.map(c => {
+            if (c.id !== clientId || !Array.isArray(c.sessions)) return c;
+            return {
+              ...c,
+              sessions: c.sessions.map(s => {
+                const hit = subs.find(x => x.sessionNo === s.session_no);
+                if (!hit) return s;
+                return {
+                  ...s,
+                  drive_jpg_subfolder_id: hit.jpgId,
+                  drive_jpg_subfolder_url: hit.jpgUrl,
+                  drive_raw_subfolder_id: hit.rawId,
+                  drive_raw_subfolder_url: hit.rawUrl
+                };
+              }),
+              updated_at: new Date().toISOString()
+            };
+          })
+        );
+      });
+    }
 
     // Saat masuk ke 03 Photo Gallery, otomatis ubah izin JPG, Edited Photos, & Announcement jadi Viewer (RAW tetap Editor)
     if (updates.status === 'file_uploaded' && existingClient.status !== 'file_uploaded') {
@@ -1587,6 +1844,183 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         changed_fields: changedFieldLabels
       });
     }
+  };
+
+  const submitClientChangeRequest = (
+    clientId: string,
+    proposed: ClientChangeRequestProposal,
+    reason?: string
+  ) => {
+    const existingClient = clients.find(c => c.id === clientId);
+    if (!existingClient) return;
+    const nowIso = new Date().toISOString();
+    const changeReq: ClientChangeRequest = {
+      id: `creq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      status: 'pending',
+      requested_at: nowIso,
+      reason: (reason || '').trim() || undefined,
+      proposed,
+      previous: {
+        photo_date: existingClient.photo_date,
+        session_time: existingClient.session_time,
+        campus: existingClient.campus,
+        photo_location: existingClient.photo_location,
+        package_name: existingClient.package_name,
+        notes: existingClient.notes
+      }
+    };
+
+    setClients(prev =>
+      prev.map(c =>
+        c.id === clientId
+          ? {
+              ...c,
+              fg_workflow: {
+                ...(c.fg_workflow || {}),
+                change_request: changeReq
+              },
+              updated_at: nowIso
+            }
+          : c
+      )
+    );
+
+    setNotifications(prev => [
+      {
+        id: `notif-edit-${changeReq.id}`,
+        type: 'upcoming_session' as const,
+        title: `Pengajuan Edit Data · ${existingClient.client_name}`,
+        message: `${existingClient.client_name} mengajukan perubahan jadwal/data melalui Portal Klien. Silakan periksa dan ACC atau tolak.`,
+        timestamp: nowIso,
+        read: false,
+        order_id: existingClient.order_id,
+        client_id: existingClient.id
+      },
+      ...prev
+    ].slice(0, 100));
+
+    addLog({
+      action: 'Pengajuan Edit Data Klien',
+      event_type: 'portal_action',
+      details: `${existingClient.client_name} mengajukan perubahan data via Portal Klien${
+        changeReq.reason ? ` (${changeReq.reason})` : ''
+      }. Menunggu verifikasi Admin.`,
+      order_id: existingClient.order_id,
+      client_id: existingClient.id,
+      client_name: existingClient.client_name,
+      actor: 'Client Portal',
+      admin_user_id: `CLIENT-${existingClient.client_id_display}`
+    });
+  };
+
+  const approveClientChangeRequest = (clientId: string, adminNote?: string) => {
+    const existingClient = clients.find(c => c.id === clientId);
+    const req = existingClient?.fg_workflow?.change_request;
+    if (!existingClient || !req || req.status !== 'pending') return;
+
+    const nowIso = new Date().toISOString();
+    const updates: Partial<ClientBooking> = {};
+    const p = req.proposed || {};
+
+    if (p.photo_date && p.photo_date !== existingClient.photo_date) {
+      updates.photo_date = p.photo_date;
+      const parsedYear = Number(p.photo_date.slice(0, 4));
+      if (Number.isFinite(parsedYear) && parsedYear >= 2024) {
+        updates.booking_year = parsedYear;
+      }
+    }
+    if (p.session_time && p.session_time !== existingClient.session_time) {
+      updates.session_time = p.session_time;
+    }
+    if (p.campus && p.campus !== existingClient.campus) {
+      updates.campus = p.campus;
+    }
+    if (p.photo_location !== undefined && p.photo_location !== existingClient.photo_location) {
+      updates.photo_location = p.photo_location;
+    }
+    if (p.notes !== undefined && p.notes !== existingClient.notes) {
+      updates.notes = p.notes;
+    }
+    if (p.package_name && p.package_name !== existingClient.package_name) {
+      updates.package_name = p.package_name;
+      const matchedPkg = packages.find(
+        pkg => pkg.name.toLowerCase() === p.package_name!.toLowerCase()
+      );
+      if (matchedPkg) {
+        const addonTotal = (existingClient.selected_addons || []).reduce((sum, aid) => {
+          const found = addons.find(a => a.id === aid);
+          return sum + (found ? found.price : 0);
+        }, 0);
+        const addonExtraEdits = (existingClient.selected_addons || []).reduce((sum, aid) => {
+          const found = addons.find(a => a.id === aid);
+          return sum + (found?.edit_quota_addition || 0);
+        }, 0);
+        updates.package_price = matchedPkg.price;
+        updates.total_price = matchedPkg.price + addonTotal;
+        updates.edit_quota = matchedPkg.edit_quota + addonExtraEdits;
+      }
+    }
+
+    updates.fg_workflow = {
+      ...(existingClient.fg_workflow || {}),
+      change_request: {
+        ...req,
+        status: 'approved',
+        reviewed_at: nowIso,
+        admin_note: (adminNote || '').trim() || undefined
+      }
+    };
+
+    updateClient(clientId, updates);
+
+    addLog({
+      action: 'Perubahan Data Klien Disetujui (ACC)',
+      event_type: 'data_update',
+      details: `Admin menyetujui pengajuan perubahan data ${existingClient.client_name}${
+        adminNote?.trim() ? ` · Catatan: ${adminNote.trim()}` : ''
+      }.`,
+      order_id: existingClient.order_id,
+      client_id: existingClient.id,
+      client_name: existingClient.client_name
+    });
+  };
+
+  const rejectClientChangeRequest = (clientId: string, adminNote?: string) => {
+    const existingClient = clients.find(c => c.id === clientId);
+    const req = existingClient?.fg_workflow?.change_request;
+    if (!existingClient || !req || req.status !== 'pending') return;
+
+    const nowIso = new Date().toISOString();
+    setClients(prev =>
+      prev.map(c =>
+        c.id === clientId
+          ? {
+              ...c,
+              fg_workflow: {
+                ...(c.fg_workflow || {}),
+                change_request: {
+                  ...req,
+                  status: 'rejected',
+                  reviewed_at: nowIso,
+                  admin_note: (adminNote || '').trim() || undefined
+                }
+              },
+              updated_at: nowIso
+            }
+          : c
+      )
+    );
+
+    addLog({
+      action: 'Perubahan Data Klien Ditolak',
+      event_type: 'data_update',
+      details: `Admin menolak pengajuan perubahan data ${existingClient.client_name}${
+        adminNote?.trim() ? ` · Alasan: ${adminNote.trim()}` : ''
+      }.`,
+      order_id: existingClient.order_id,
+      client_id: existingClient.id,
+      client_name: existingClient.client_name
+    });
   };
 
   // 3. Single-Click "EDITING SELESAI & BUKA FINAL ACCESS" (7 hari kalender)
@@ -1808,22 +2242,36 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const nowIso = new Date().toISOString();
     if (res.ok && res.clientFolderUrl) {
       setClients(prev =>
-        prev.map(c =>
-          c.id === clientId
-            ? {
-                ...c,
-                drive_folder_url: res.clientFolderUrl,
-                drive_folder_id: res.clientFolderId,
-                drive_jpg_folder_url: res.jpgFolderUrl,
-                drive_edited_folder_url: res.editedFolderUrl,
-                drive_announcement_folder_url: res.announcementFolderUrl,
-                drive_raw_folder_url: res.rawFolderUrl,
-                drive_folder_path: res.fullPath,
-                drive_announcement_mirrored_count: res.mirroredCount,
-                updated_at: nowIso
-              }
-            : c
-        )
+        prev.map(c => {
+          if (c.id !== clientId) return c;
+          const nextSessions =
+            Array.isArray(c.sessions) && res.sessionSubfolders?.length
+              ? c.sessions.map(s => {
+                  const sub = res.sessionSubfolders?.find(x => x.sessionNo === s.session_no);
+                  if (!sub) return s;
+                  return {
+                    ...s,
+                    drive_jpg_subfolder_id: sub.jpgId,
+                    drive_jpg_subfolder_url: sub.jpgUrl,
+                    drive_raw_subfolder_id: sub.rawId,
+                    drive_raw_subfolder_url: sub.rawUrl
+                  };
+                })
+              : c.sessions;
+          return {
+            ...c,
+            drive_folder_url: res.clientFolderUrl,
+            drive_folder_id: res.clientFolderId,
+            drive_jpg_folder_url: res.jpgFolderUrl,
+            drive_edited_folder_url: res.editedFolderUrl,
+            drive_announcement_folder_url: res.announcementFolderUrl,
+            drive_raw_folder_url: res.rawFolderUrl,
+            drive_folder_path: res.fullPath,
+            drive_announcement_mirrored_count: res.mirroredCount,
+            sessions: nextSessions,
+            updated_at: nowIso
+          };
+        })
       );
 
       addLog({
@@ -2549,6 +2997,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     clearAllNotifications,
     confirmBookingRequest,
     updateClient,
+    submitClientChangeRequest,
+    approveClientChangeRequest,
+    rejectClientChangeRequest,
     deleteClient,
     finishEditingAndOpenFinalAccess,
     verifyFullPayment,
