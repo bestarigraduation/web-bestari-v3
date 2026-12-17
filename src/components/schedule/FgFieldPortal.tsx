@@ -205,10 +205,15 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
   // Tautan dari Google Calendar (?client=...) langsung membuka detail klien tersebut
   useEffect(() => {
     if (deepLinkApplied || !openClientId || sessions.length === 0) return;
-    const target = sessions.find(s => s.id === openClientId);
-    if (target && isAssigned(target.photographer)) {
-      setSelectedFg(target.photographer);
-    } else if (!target) {
+    const target =
+      sessions.find(s => s.id === openClientId) ||
+      sessions.find(s => s.id.startsWith(`${openClientId}::`));
+    if (target) {
+      if (target.id !== openClientId) setOpenClientId(target.id);
+      if (isAssigned(target.photographer)) {
+        setSelectedFg(target.photographer);
+      }
+    } else {
       setOpenClientId(null);
     }
     setDeepLinkApplied(true);

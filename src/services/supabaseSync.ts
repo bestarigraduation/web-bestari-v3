@@ -301,50 +301,130 @@ function buildPortalCardPayload(
   });
 }
 
-function buildFgSessionPayload(
+function findPhotographerEmail(
+  name: string,
+  profiles?: PhotographerProfiles
+): string {
+  if (!profiles) return '';
+  const direct = profiles[name]?.email?.trim();
+  if (direct) return direct;
+  const target = name.trim().toLowerCase();
+  if (!target) return '';
+  for (const [k, v] of Object.entries(profiles)) {
+    if (k.trim().toLowerCase() === target && v?.email?.trim()) {
+      return v.email.trim();
+    }
+  }
+  return '';
+}
+
+function buildFgSessionPayloads(
   c: ClientBooking,
   boardHash: string,
   addons: AddOnItem[]
-): FgSessionCardDoc {
-  const addonNames = (Array.isArray(c.selected_addons) ? c.selected_addons : [])
-    .map(id => addons.find(a => a.id === id)?.name || id)
-    .filter(Boolean)
-    .slice(0, 30);
-  return sanitizeForDb({
-    id: c.id,
-    board_hash: boardHash,
-    order_id: c.order_id,
-    client_name: c.client_name,
-    booking_year: Math.round(Number(c.booking_year || 2027)),
-    region_id: c.region_id === 'surabaya' ? 'surabaya' : 'malang',
-    campus: c.campus,
-    photo_location: c.photo_location || '',
-    photo_date: c.photo_date || '',
-    session_time: c.session_time || '',
-    package_name: c.package_name,
-    edit_quota: Math.max(0, Math.round(Number(c.edit_quota || 0))),
-    photographer: c.photographer || 'Belum Ditugaskan',
-    status: c.status,
-    notes: c.notes,
-    drive_folder_url: c.drive_folder_url,
-    drive_jpg_folder_url: c.drive_jpg_folder_url,
-    drive_edited_folder_url: c.drive_edited_folder_url,
-    selected_photo_ids: Array.isArray(c.selected_photo_ids)
-      ? c.selected_photo_ids.slice(0, 200)
-      : [],
-    editing_deadline: c.editing_deadline,
-    fg_detail: {
-      phone: c.phone || undefined,
-      instagram: c.instagram || undefined,
-      addons: addonNames,
-      drive_raw_folder_url: c.drive_raw_folder_url || undefined,
-      selection_submitted_at: c.selection_submitted_at || undefined,
-      selected_photos_count: c.selected_photos_count,
-      raw: c.fg_workflow?.raw
-        ? { ...c.fg_workflow.raw, missing: c.fg_workflow.raw.missing.slice(0, 100) }
-        : undefined
-    }
-  });
+): FgSessionCardDoc[] {
+  const resolveAddonNames = (ids?: string[]) =>
+    (Array.isArray(ids) ? ids : [])
+      .map(id => addons.find(a => a.id === id)?.name || id)
+      .filter(Boolean)
+      .slice(0, 30);
+
+  const sessions = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+  if (sessions) {
+    const allSelectedCodes = Array.isArray(c.selected_photo_ids) ? c.selected_photo_ids : [];
+    const photoSessionMap = c.fg_workflow?.selected_photo_sessions || {};
+    const hasSessionMap = Object.keys(photoSessionMap).length > 0;
+
+    return sessions.map(sess => {
+      const sessionCodes = hasSessionMap
+        ? allSelectedCodes.filter(code => photoSessionMap[code] === sess.session_no)
+        : allSelectedCodes;
+      const sessionRawState =
+        c.fg_workflow?.raw_sessions?.[sess.id] ||
+        (sessionCodes.length > 0 ? c.fg_workflow?.raw : undefined);
+      const combinedNotes = [sess.notes, c.notes]
+        .map(n => (n || '').trim())
+        .filter(Boolean)
+        .filter((v, idx, arr) => arr.indexOf(v) === idx)
+        .join(' · ');
+
+      return sanitizeForDb({
+        id: `${c.id}::${sess.id}`,
+        board_hash: boardHash,
+        order_id: c.order_id,
+        client_name: c.client_name,
+        booking_year: Math.round(Number(c.booking_year || 2027)),
+        region_id: c.region_id === 'surabaya' ? 'surabaya' : 'malang',
+        campus: c.campus,
+        photo_location: sess.photo_location || c.photo_location || '',
+        photo_date: c.photo_date || '',
+        session_time: sess.session_time || c.session_time || '',
+        package_name: `${sess.package_name} (Sesi ${sess.session_no}/${sessions.length})`,
+        edit_quota: Math.max(0, Math.round(Number(sess.edit_quota || 0))),
+        photographer: (sess.photographer || '').trim() || 'Belum Ditugaskan',
+        status: c.status,
+        notes: combinedNotes || undefined,
+        drive_folder_url: c.drive_folder_url,
+        drive_jpg_folder_url: sess.drive_jpg_subfolder_url || c.drive_jpg_folder_url,
+        drive_edited_folder_url: c.drive_edited_folder_url,
+        selected_photo_ids: sessionCodes.slice(0, 200),
+        editing_deadline: c.editing_deadline,
+        fg_detail: {
+          phone: c.phone || undefined,
+          instagram: c.instagram || undefined,
+          addons: resolveAddonNames(
+            Array.isArray(sess.selected_addons) && sess.selected_addons.length > 0
+              ? sess.selected_addons
+              : c.selected_addons
+          ),
+          drive_raw_folder_url: sess.drive_raw_subfolder_url || c.drive_raw_folder_url || undefined,
+          selection_submitted_at: c.selection_submitted_at || undefined,
+          selected_photos_count: sessionCodes.length,
+          raw: sessionRawState
+            ? { ...sessionRawState, missing: sessionRawState.missing.slice(0, 100) }
+            : undefined
+        }
+      });
+    });
+  }
+
+  return [
+    sanitizeForDb({
+      id: c.id,
+      board_hash: boardHash,
+      order_id: c.order_id,
+      client_name: c.client_name,
+      booking_year: Math.round(Number(c.booking_year || 2027)),
+      region_id: c.region_id === 'surabaya' ? 'surabaya' : 'malang',
+      campus: c.campus,
+      photo_location: c.photo_location || '',
+      photo_date: c.photo_date || '',
+      session_time: c.session_time || '',
+      package_name: c.package_name,
+      edit_quota: Math.max(0, Math.round(Number(c.edit_quota || 0))),
+      photographer: c.photographer || 'Belum Ditugaskan',
+      status: c.status,
+      notes: c.notes,
+      drive_folder_url: c.drive_folder_url,
+      drive_jpg_folder_url: c.drive_jpg_folder_url,
+      drive_edited_folder_url: c.drive_edited_folder_url,
+      selected_photo_ids: Array.isArray(c.selected_photo_ids)
+        ? c.selected_photo_ids.slice(0, 200)
+        : [],
+      editing_deadline: c.editing_deadline,
+      fg_detail: {
+        phone: c.phone || undefined,
+        instagram: c.instagram || undefined,
+        addons: resolveAddonNames(c.selected_addons),
+        drive_raw_folder_url: c.drive_raw_folder_url || undefined,
+        selection_submitted_at: c.selection_submitted_at || undefined,
+        selected_photos_count: c.selected_photos_count,
+        raw: c.fg_workflow?.raw
+          ? { ...c.fg_workflow.raw, missing: c.fg_workflow.raw.missing.slice(0, 100) }
+          : undefined
+      }
+    })
+  ];
 }
 
 export interface KnownSupabaseIds {
@@ -494,7 +574,7 @@ export async function syncSnapshotToSupabase(
       }
 
       if (c.status !== 'cancelled' && fgBoardHash) {
-        fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash, snapshot.addons));
+        fgSessionsList.push(...buildFgSessionPayloads(c, fgBoardHash, snapshot.addons));
       }
     }
 
@@ -591,7 +671,7 @@ export async function syncSnapshotToSupabase(
     }
 
     const photographersWithEmail = snapshot.photographers.slice(0, 100).map(fg => {
-      const email = snapshot.photographerProfiles?.[fg]?.email?.trim();
+      const email = findPhotographerEmail(fg, snapshot.photographerProfiles);
       return email ? `${fg} (${email})` : fg;
     });
     const fgBoardRow = sanitizeForDb({

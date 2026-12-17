@@ -1023,43 +1023,109 @@ const PORT = Number(process.env.PORT) || 3000;
         return;
       }
 
+      const resolveAddonNames = (ids?: string[]) =>
+        (Array.isArray(ids) ? ids : []).map(
+          id => (state.addons || []).find(a => a.id === id)?.name || id
+        );
+
       const sessions = state.clients
         .filter(c => c.status !== 'cancelled')
-        .map(c => ({
-          id: c.id,
-          order_id: c.order_id,
-          client_name: c.client_name,
-          booking_year: c.booking_year,
-          region_id: c.region_id,
-          campus: c.campus,
-          photo_location: c.photo_location,
-          photo_date: c.photo_date,
-          session_time: c.session_time,
-          package_name: c.package_name,
-          edit_quota: c.edit_quota,
-          photographer: c.photographer,
-          status: c.status,
-          notes: c.notes,
-          drive_folder_url: c.drive_folder_url,
-          drive_jpg_folder_url: c.drive_jpg_folder_url,
-          drive_edited_folder_url: c.drive_edited_folder_url,
-          selected_photo_ids: c.selected_photo_ids || [],
-          editing_deadline: c.editing_deadline,
-          fg_detail: {
-            phone: c.phone,
-            instagram: c.instagram,
-            addons: (c.selected_addons || []).map(
-              id => (state.addons || []).find(a => a.id === id)?.name || id
-            ),
-            drive_raw_folder_url: c.drive_raw_folder_url,
-            selection_submitted_at: c.selection_submitted_at,
-            selected_photos_count: c.selected_photos_count,
-            raw: c.fg_workflow?.raw
+        .flatMap(c => {
+          const multi = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+          if (multi) {
+            const allSelected = Array.isArray(c.selected_photo_ids) ? c.selected_photo_ids : [];
+            const photoMap = c.fg_workflow?.selected_photo_sessions || {};
+            const hasMap = Object.keys(photoMap).length > 0;
+            return multi.map(sess => {
+              const sessionCodes = hasMap
+                ? allSelected.filter(code => photoMap[code] === sess.session_no)
+                : allSelected;
+              const sessionRaw =
+                c.fg_workflow?.raw_sessions?.[sess.id] ||
+                (sessionCodes.length > 0 ? c.fg_workflow?.raw : undefined);
+              return {
+                id: `${c.id}::${sess.id}`,
+                order_id: c.order_id,
+                client_name: c.client_name,
+                booking_year: c.booking_year,
+                region_id: c.region_id,
+                campus: c.campus,
+                photo_location: sess.photo_location || c.photo_location,
+                photo_date: c.photo_date,
+                session_time: sess.session_time || c.session_time,
+                package_name: `${sess.package_name} (Sesi ${sess.session_no}/${multi.length})`,
+                edit_quota: sess.edit_quota,
+                photographer: (sess.photographer || '').trim() || 'Belum Ditugaskan',
+                status: c.status,
+                notes: [sess.notes, c.notes].filter(Boolean).join(' · ') || undefined,
+                drive_folder_url: c.drive_folder_url,
+                drive_jpg_folder_url: sess.drive_jpg_subfolder_url || c.drive_jpg_folder_url,
+                drive_edited_folder_url: c.drive_edited_folder_url,
+                selected_photo_ids: sessionCodes,
+                editing_deadline: c.editing_deadline,
+                fg_detail: {
+                  phone: c.phone,
+                  instagram: c.instagram,
+                  addons: resolveAddonNames(
+                    Array.isArray(sess.selected_addons) && sess.selected_addons.length > 0
+                      ? sess.selected_addons
+                      : c.selected_addons
+                  ),
+                  drive_raw_folder_url: sess.drive_raw_subfolder_url || c.drive_raw_folder_url,
+                  selection_submitted_at: c.selection_submitted_at,
+                  selected_photos_count: sessionCodes.length,
+                  raw: sessionRaw
+                }
+              };
+            });
           }
-        }));
+          return [
+            {
+              id: c.id,
+              order_id: c.order_id,
+              client_name: c.client_name,
+              booking_year: c.booking_year,
+              region_id: c.region_id,
+              campus: c.campus,
+              photo_location: c.photo_location,
+              photo_date: c.photo_date,
+              session_time: c.session_time,
+              package_name: c.package_name,
+              edit_quota: c.edit_quota,
+              photographer: c.photographer,
+              status: c.status,
+              notes: c.notes,
+              drive_folder_url: c.drive_folder_url,
+              drive_jpg_folder_url: c.drive_jpg_folder_url,
+              drive_edited_folder_url: c.drive_edited_folder_url,
+              selected_photo_ids: c.selected_photo_ids || [],
+              editing_deadline: c.editing_deadline,
+              fg_detail: {
+                phone: c.phone,
+                instagram: c.instagram,
+                addons: resolveAddonNames(c.selected_addons),
+                drive_raw_folder_url: c.drive_raw_folder_url,
+                selection_submitted_at: c.selection_submitted_at,
+                selected_photos_count: c.selected_photos_count,
+                raw: c.fg_workflow?.raw
+              }
+            }
+          ];
+        });
+
+      const findEmail = (name: string): string => {
+        const profiles = state.photographerProfiles || {};
+        const direct = profiles[name]?.email?.trim();
+        if (direct) return direct;
+        const target = name.trim().toLowerCase();
+        for (const [k, v] of Object.entries(profiles)) {
+          if (k.trim().toLowerCase() === target && v?.email?.trim()) return v.email.trim();
+        }
+        return '';
+      };
 
       const photographersWithEmail = (state.photographers || []).map(fg => {
-        const email = state.photographerProfiles?.[fg]?.email?.trim();
+        const email = findEmail(fg);
         return email ? `${fg} (${email})` : fg;
       });
 
@@ -1083,7 +1149,8 @@ const PORT = Number(process.env.PORT) || 3000;
     }
 
     try {
-      const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+      const rawClientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+      const [clientId, sessionId] = rawClientId.split('::');
       const action = typeof req.body?.action === 'string' ? req.body.action : '';
       const fgName = typeof req.body?.fgName === 'string' ? req.body.fgName.trim() : 'Tim FG';
 
@@ -1115,9 +1182,21 @@ const PORT = Number(process.env.PORT) || 3000;
         notifMsg = `${fgName || current.photographer} memulai sesi pemotretan di ${current.campus}.`;
       } else if (
         action === 'mark_jpg_uploaded' &&
-        (current.status === 'confirmed' || current.status === 'photo_session')
+        (current.status === 'confirmed' || current.status === 'photo_session' || Boolean(sessionId))
       ) {
-        updated = { ...updated, status: 'file_uploaded', file_uploaded: true };
+        const nextSessions =
+          sessionId && Array.isArray(current.sessions)
+            ? current.sessions.map(s => (s.id === sessionId ? { ...s, file_uploaded: true } : s))
+            : current.sessions;
+        updated = {
+          ...updated,
+          sessions: nextSessions,
+          status:
+            current.status === 'confirmed' || current.status === 'photo_session'
+              ? 'file_uploaded'
+              : current.status,
+          file_uploaded: true
+        };
         logAction = 'FG Selesai Unggah JPG Mentah';
         logDetails = `${fgName || current.photographer} mengunggah file JPG mentah untuk ${current.client_name}.`;
         notifTitle = `JPG Mentah Terunggah · ${current.client_name}`;
@@ -1127,6 +1206,20 @@ const PORT = Number(process.env.PORT) || 3000;
         (current.status === 'editing' || current.status === 'selection_submitted')
       ) {
         const prevRaw = current.fg_workflow?.raw;
+        const nextRawSessions = sessionId
+          ? {
+              ...(current.fg_workflow?.raw_sessions || {}),
+              [sessionId]: {
+                status: current.fg_workflow?.raw_sessions?.[sessionId]?.status || 'waiting',
+                expected: current.fg_workflow?.raw_sessions?.[sessionId]?.expected ?? 0,
+                found: current.fg_workflow?.raw_sessions?.[sessionId]?.found || 0,
+                missing: current.fg_workflow?.raw_sessions?.[sessionId]?.missing || [],
+                ...(current.fg_workflow?.raw_sessions?.[sessionId] || {}),
+                fg_reported_at: nowIso,
+                fg_reported_by: fgName || current.photographer
+              }
+            }
+          : current.fg_workflow?.raw_sessions;
         updated = {
           ...updated,
           fg_workflow: {
@@ -1139,7 +1232,8 @@ const PORT = Number(process.env.PORT) || 3000;
               ...prevRaw,
               fg_reported_at: nowIso,
               fg_reported_by: fgName || current.photographer
-            }
+            },
+            ...(nextRawSessions ? { raw_sessions: nextRawSessions } : {})
           }
         };
         logAction = 'FG Lapor RAW Diunggah';
