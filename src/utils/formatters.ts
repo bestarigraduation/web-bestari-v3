@@ -269,3 +269,78 @@ export function sortPhotoCodesAscending(codes: string[]): string[] {
     return a.localeCompare(b);
   });
 }
+
+/**
+ * Menghitung timestamp (ms UTC) dimulainya sesi foto klien pada zona waktu WIB (UTC+7).
+ * - Mendukung klien multi-sesi (mengambil jam mulai paling awal dari daftar sesi).
+ * - Mendukung format jam seperti "05:30 - 06:00", "05.30 - 06.00 WIB", "05:30 s/d 06:00".
+ * - Bila kolom jam kosong/tidak terbaca, fallback ke 00:01 WIB pada tanggal sesi foto.
+ */
+export function getSessionStartTimestampWib(
+  photoDate?: string,
+  sessionTime?: string,
+  sessions?: Array<{ session_time?: string }>
+): number | null {
+  if (!photoDate) return null;
+  const dateMatch = photoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!dateMatch) return null;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+
+  const extractStartMinutes = (raw?: string): number | null => {
+    if (!raw) return null;
+    const m = raw.match(/(\d{1,2})[:.](\d{2})/);
+    if (!m) return null;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  };
+
+  let earliestMinutes: number | null = null;
+  if (Array.isArray(sessions) && sessions.length > 0) {
+    for (const s of sessions) {
+      const mins = extractStartMinutes(s.session_time);
+      if (mins !== null && (earliestMinutes === null || mins < earliestMinutes)) {
+        earliestMinutes = mins;
+      }
+    }
+  }
+  if (earliestMinutes === null) {
+    earliestMinutes = extractStartMinutes(sessionTime);
+  }
+  if (earliestMinutes === null) {
+    earliestMinutes = 1; // Fallback 00:01 WIB bila jam sesi kosong
+  }
+
+  const hh = Math.floor(earliestMinutes / 60);
+  const mm = earliestMinutes % 60;
+  // WIB = UTC+7 -> UTC = WIB - 7 jam
+  return Date.UTC(year, month - 1, day, hh - 7, mm, 0, 0);
+}
+
+/**
+ * Mengembalikan true bila klien berstatus 'confirmed' (01 Booking Confirmed)
+ * sudah memasuki atau melewati tanggal & jam mulai sesi fotonya (WIB).
+ */
+export function shouldAutoStartPhotoSession(
+  client: {
+    status?: string;
+    photo_date?: string;
+    session_time?: string;
+    sessions?: Array<{ session_time?: string }>;
+  },
+  nowMs: number = Date.now()
+): boolean {
+  if (client.status !== 'confirmed') return false;
+  const startMs = getSessionStartTimestampWib(
+    client.photo_date,
+    client.session_time,
+    client.sessions
+  );
+  if (startMs === null) return false;
+  return nowMs >= startMs;
+}
+

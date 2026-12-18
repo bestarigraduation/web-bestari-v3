@@ -35,7 +35,12 @@ import {
   ClientChangeRequest,
   ClientChangeRequestProposal
 } from '../../types';
-import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
+import {
+  formatRupiah,
+  formatDateIndo,
+  buildWhatsAppLink,
+  shouldAutoStartPhotoSession
+} from '../../utils/formatters';
 import { useAdminWhatsapp } from '../../utils/adminContact';
 import { downloadInvoicePdf } from '../../utils/invoiceGenerator';
 import { ClientHelpCenter } from './ClientHelpCenter';
@@ -222,16 +227,32 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     Boolean(activeClientId && clients.some(c => c.id === activeClientId))
   );
 
+  const [portalNowMs, setPortalNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setPortalNowMs(Date.now()), 30 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const client = useMemo(() => {
-    if (supabase && serverClient) return serverClient;
-    const localMatch = clients.find(c => c.id === selectedClientId) || null;
-    if (localMatch && serverClient && serverClient.id === localMatch.id) {
-      return new Date(serverClient.updated_at).getTime() >= new Date(localMatch.updated_at).getTime()
-        ? serverClient
-        : localMatch;
+    let resolved: ClientBooking | null = null;
+    if (supabase && serverClient) {
+      resolved = serverClient;
+    } else {
+      const localMatch = clients.find(c => c.id === selectedClientId) || null;
+      if (localMatch && serverClient && serverClient.id === localMatch.id) {
+        resolved =
+          new Date(serverClient.updated_at).getTime() >= new Date(localMatch.updated_at).getTime()
+            ? serverClient
+            : localMatch;
+      } else {
+        resolved = localMatch || serverClient;
+      }
     }
-    return localMatch || serverClient;
-  }, [clients, selectedClientId, serverClient]);
+    if (resolved && shouldAutoStartPhotoSession(resolved, portalNowMs)) {
+      return { ...resolved, status: 'photo_session' as const };
+    }
+    return resolved;
+  }, [clients, selectedClientId, serverClient, portalNowMs]);
 
   // Sub-view inside Stage 4 (`selection_pending`) after clicking "Choose Photos to Edit"
   const [isPickingPhotos, setIsPickingPhotos] = useState(false);

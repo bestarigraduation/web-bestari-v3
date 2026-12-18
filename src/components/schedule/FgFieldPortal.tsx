@@ -26,7 +26,12 @@ import {
   User
 } from 'lucide-react';
 import { BookingStatus, Region } from '../../types';
-import { formatDateIndo, getStatusDetails, sortPhotoCodesAscending } from '../../utils/formatters';
+import {
+  formatDateIndo,
+  getStatusDetails,
+  sortPhotoCodesAscending,
+  shouldAutoStartPhotoSession
+} from '../../utils/formatters';
 import {
   buildEditListText,
   buildFgClientChatText,
@@ -394,12 +399,28 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [photographers, sessions]);
 
+  const [fgNowMs, setFgNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setFgNowMs(Date.now()), 30 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const effectiveSessions = useMemo(
+    () =>
+      sessions.map(s =>
+        shouldAutoStartPhotoSession(s, fgNowMs)
+          ? { ...s, status: 'photo_session' as const }
+          : s
+      ),
+    [sessions, fgNowMs]
+  );
+
   const mySessions = useMemo(
     () =>
-      sessions.filter(s =>
+      effectiveSessions.filter(s =>
         selectedFg === ALL_FG ? true : selectedFg ? s.photographer === selectedFg : false
       ),
-    [sessions, selectedFg]
+    [effectiveSessions, selectedFg]
   );
 
   const groups = useMemo(() => {
@@ -419,7 +440,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
     return { rawPending, upcoming, waitingClient, history };
   }, [mySessions]);
 
-  const openClient = sessions.find(s => s.id === openClientId) || null;
+  const openClient = effectiveSessions.find(s => s.id === openClientId) || null;
 
   // ------------------------------------------------------------------ Login
   if (!isAuthed) {

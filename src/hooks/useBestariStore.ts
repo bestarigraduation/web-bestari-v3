@@ -41,7 +41,8 @@ import {
 import {
   generateBookingId,
   generatePinFromDate,
-  getAuditStatusLabel
+  getAuditStatusLabel,
+  shouldAutoStartPhotoSession
 } from '../utils/formatters';
 import {
   initDriveAuth,
@@ -1342,6 +1343,47 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const id = window.setInterval(() => requestAutomationRun(0), 15 * 60 * 1000);
     return () => window.clearInterval(id);
   }, [isAdminAuthenticated, isDriveConnected]);
+
+  // Auto-transisi 01 Booking Confirmed -> 02 Photo Session tepat saat tanggal & jam mulai sesi tiba (WIB)
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    const checkAutoStartSessions = () => {
+      if (!hasHydratedFromServerRef.current) return;
+      const nowMs = Date.now();
+      const dueClients = clientsRef.current.filter(c => shouldAutoStartPhotoSession(c, nowMs));
+      if (dueClients.length === 0) return;
+
+      const dueIds = new Set(dueClients.map(c => c.id));
+      const nowIso = new Date(nowMs).toISOString();
+      setClients(prev =>
+        prev.map(c =>
+          dueIds.has(c.id) && c.status === 'confirmed'
+            ? { ...c, status: 'photo_session', updated_at: nowIso }
+            : c
+        )
+      );
+      dueClients.forEach(c => {
+        addLog({
+          action: 'Auto-Mulai Sesi Foto',
+          event_type: 'state_transition',
+          from_status: 'confirmed',
+          to_status: 'photo_session',
+          details: `Status ${c.client_name} otomatis berubah ke 02 Photo Session sesuai jadwal sesi foto (${c.photo_date}${c.session_time ? ` · ${c.session_time} WIB` : ''}).`,
+          order_id: c.order_id,
+          client_id: c.id,
+          client_name: c.client_name,
+          actor: 'Sistem Otomatis'
+        });
+      });
+    };
+
+    const initTimer = window.setTimeout(checkAutoStartSessions, 1500);
+    const intervalId = window.setInterval(checkAutoStartSessions, 60 * 1000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [isAdminAuthenticated, clients.length]);
 
   // Hapus acara Calendar milik klien yang sudah dihapus (dicoba ulang bila sebelumnya gagal)
   const queueCalendarDeletion = (targets: ClientBooking[]) => {
