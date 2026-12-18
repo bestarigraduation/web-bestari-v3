@@ -105,9 +105,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   onOpenNewTransactionModal,
   onOpenClientPortalPreview
 }) => {
+  const sortedPhotographers = [...photographers].sort((a, b) =>
+    a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' })
+  );
   const photographerOptions = [
     'Belum Ditugaskan',
-    ...photographers,
+    ...sortedPhotographers,
     'Lainnya (Ketik Manual)'
   ];
   const [copiedLink, setCopiedLink] = useState(false);
@@ -266,7 +269,11 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   const handleCopyPhotographerChat = async () => {
-    const briefMessage = buildFgBriefText(client, client.photographer?.trim() || '-');
+    const briefMessage = buildFgBriefText(
+      client,
+      client.photographer?.trim() || '-',
+      messageTemplates.fg_h1_client_reminder
+    );
     await copyTextToClipboard(briefMessage);
     setCopiedBrief(true);
     setTimeout(() => setCopiedBrief(false), 2000);
@@ -1098,7 +1105,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     className="flex-1 px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
                   >
                     <option value="">-- Pilih Nama Fotografer --</option>
-                    {photographers.map(fg => (
+                    {sortedPhotographers.map(fg => (
                       <option key={fg} value={fg}>
                         {fg}
                       </option>
@@ -1318,7 +1325,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 const hasMulti = Array.isArray(client.sessions) && client.sessions.length > 1;
                 const fgChoices = [
                   'Belum Ditugaskan',
-                  ...photographers.filter(p => p && p !== 'Belum Ditugaskan' && p !== 'Lainnya (Ketik Manual)')
+                  ...sortedPhotographers.filter(p => p && p !== 'Belum Ditugaskan' && p !== 'Lainnya (Ketik Manual)')
                 ];
 
                 return (

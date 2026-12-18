@@ -399,7 +399,17 @@ export default function App() {
       <Header
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
-        pendingRequestsCount={store.requests.length}
+        pendingRequestsCount={(() => {
+          const keys = new Set<string>();
+          store.requests.forEach(r => {
+            const key =
+              r.group_id && r.photo_date && r.status !== 'expired' && r.status !== 'confirmed'
+                ? `grp:${r.group_id}:${r.photo_date}`
+                : `req:${r.id}`;
+            keys.add(key);
+          });
+          return keys.size;
+        })()}
         totalClientsCount={yearClientsCount}
         scheduleAlertsCount={scheduleAlertsCount}
         onOpenClientPortal={() => handleOpenClientPortal()}
@@ -554,6 +564,7 @@ export default function App() {
               onAddPackage={store.addPackage}
               onUpdatePackage={store.updatePackage}
               onDeletePackage={store.deletePackage}
+              onReorderPackages={store.reorderPackages}
               onAddAddon={store.addAddon}
               onUpdateAddon={store.updateAddon}
               onDeleteAddon={store.deleteAddon}
