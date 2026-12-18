@@ -1301,7 +1301,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       c.selected_photo_ids?.length || 0,
       c.fg_workflow?.raw?.status,
       c.fg_workflow?.raw?.fg_reported_at,
-      Boolean(c.fg_workflow?.drive_lock_pending)
+      Boolean(c.fg_workflow?.drive_lock_pending),
+      (c.sessions || []).map(s => [
+        s.id,
+        s.photographer,
+        s.session_time,
+        s.package_name,
+        s.photo_location,
+        s.drive_jpg_subfolder_url,
+        s.drive_raw_subfolder_url
+      ])
     ])
   ]);
 

@@ -984,14 +984,13 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                           {c.package_name}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold tracking-wide border ${
                             c.payment_status === 'LUNAS'
-                              ? 'bg-[#C5A572]/15 text-[#D8C49D] border-[#C5A572]/40'
-                              : 'bg-amber-950/50 text-amber-300 border-amber-800/50'
+                              ? 'bg-emerald-400/15 text-[#ECFDF5] border-emerald-300/35'
+                              : 'bg-[#C5A572]/18 text-[#FAF5EA] border-[#D9B878]/40'
                           }`}
                         >
-                          {c.payment_status === 'LUNAS' ? 'LUNAS' : 'DP'}
-                          {c.invoice_drive_status === 'uploaded' && ' · Drive ✓'}
+                          {c.payment_status === 'LUNAS' ? 'Lunas' : 'DP'}
                         </span>
                       </div>
 
@@ -1138,14 +1137,13 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                           {c.package_name}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                          className={`inline-flex items-center mt-0.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold tracking-wide border ${
                             c.payment_status === 'LUNAS'
-                              ? 'bg-[#C5A572]/15 text-[#D8C49D] border-[#C5A572]/40'
-                              : 'bg-amber-950/50 text-amber-300 border-amber-800/50'
+                              ? 'bg-emerald-400/15 text-[#ECFDF5] border-emerald-300/35'
+                              : 'bg-[#C5A572]/18 text-[#FAF5EA] border-[#D9B878]/40'
                           }`}
                         >
-                          {c.payment_status === 'LUNAS' ? 'LUNAS' : 'DP'}
-                          {c.invoice_drive_status === 'uploaded' && ' · Drive ✓'}
+                          {c.payment_status === 'LUNAS' ? 'Lunas' : 'DP'}
                         </span>
                       </td>
 

@@ -397,17 +397,43 @@ export async function runFgAutomation(
     const effective: ClientBooking = { ...c, fg_workflow: { ...wf, raw: rawState } };
 
     const multiSessions = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+    // Fallback untuk klien lama dengan 2 FG gabungan di kolom photographer (mis. "Adil & Ivandra") tanpa array sessions
+    const fallbackCombinedFgs =
+      !multiSessions && /[&+]/.test(c.photographer || '')
+        ? (c.photographer || '')
+            .split(/\s*[&+]\s*/)
+            .map(n => n.trim())
+            .filter(isFgAssigned)
+        : [];
+    const effectiveMultiSessions =
+      multiSessions ||
+      (fallbackCombinedFgs.length > 1
+        ? fallbackCombinedFgs.map((fgName, idx) => ({
+            id: `fg${idx + 1}`,
+            session_no: idx + 1,
+            package_id: c.package_id,
+            package_name: c.package_name,
+            package_price: c.package_price,
+            edit_quota: c.edit_quota,
+            session_time: c.session_time,
+            photo_location: c.photo_location,
+            photographer: fgName,
+            notes: c.notes,
+            drive_jpg_subfolder_url: c.drive_jpg_folder_url,
+            drive_raw_subfolder_url: c.drive_raw_folder_url
+          }))
+        : null);
 
     if (!calendarBlocked) {
       // 3. Acara sesi foto (per sesi bila multi-sesi, agar undangan hanya masuk ke masing-masing FG)
       try {
-        if (multiSessions) {
+        if (effectiveMultiSessions) {
           const prevMap = { ...(wf.gcal_sessions || {}) };
           const nextMap: Record<string, CalendarEventRef> = { ...prevMap };
           let changed = false;
 
           if (sessionShouldBeManaged(c, ctx.today)) {
-            for (const s of multiSessions) {
+            for (const s of effectiveMultiSessions) {
               const email = calendarEmailFor(ctx.profiles, s.photographer);
               const existingRef = prevMap[s.id];
               if (email) {
@@ -415,7 +441,9 @@ export async function runFgAutomation(
                   ...effective,
                   photographer: s.photographer,
                   session_time: s.session_time || c.session_time,
-                  package_name: `${s.package_name} (Sesi ${s.session_no}/${multiSessions.length})`,
+                  package_name: multiSessions
+                    ? `${s.package_name} (Sesi ${s.session_no}/${effectiveMultiSessions.length})`
+                    : s.package_name,
                   edit_quota: s.edit_quota || c.edit_quota,
                   photo_location: s.photo_location || c.photo_location,
                   notes: s.notes || c.notes,
@@ -424,18 +452,23 @@ export async function runFgAutomation(
                 const baseBody = buildSessionEventBody(sessionClient, email, ctx);
                 const body: CalendarEventBody = {
                   ...baseBody,
-                  summary: `📸 BESTARI (Sesi ${s.session_no}/${multiSessions.length}): ${c.client_name} · ${c.campus || '-'}`
+                  summary: multiSessions
+                    ? `📸 BESTARI (Sesi ${s.session_no}/${effectiveMultiSessions.length}): ${c.client_name} · ${c.campus || '-'}`
+                    : `📸 BESTARI: ${c.client_name} · ${c.campus || '-'}`
                 };
                 const sig = simpleHash(JSON.stringify(body));
-                if (!existingRef || existingRef.sig !== sig) {
+                const emailChanged = Boolean(existingRef && existingRef.email !== email);
+                if (!existingRef || emailChanged || existingRef.sig !== sig) {
+                  // Sertakan hash email pada eventId agar saat ganti FG, Google Calendar selalu membuat undangan baru yang pasti terkirim
                   const eventId =
-                    existingRef?.event_id || buildDeterministicEventId('bgs', `${c.id}-${s.id}`);
-                  // Bila FG diganti, hapus undangan lama dulu sebelum buat baru bila email berbeda
-                  if (existingRef && existingRef.email !== email) {
+                    existingRef && !emailChanged
+                      ? existingRef.event_id
+                      : buildDeterministicEventId('bgs', `${c.id}-${s.id}-${simpleHash(email)}`);
+                  if (emailChanged && existingRef) {
                     await deleteCalendarEvent(existingRef.event_id, 'all').catch(() => {});
                   }
                   await syncCalendarEvent(
-                    existingRef && existingRef.email === email ? existingRef : undefined,
+                    existingRef && !emailChanged ? existingRef : undefined,
                     eventId,
                     body,
                     'all'
@@ -443,9 +476,9 @@ export async function runFgAutomation(
                   nextMap[s.id] = { event_id: eventId, email, sig, synced_at: nowIso };
                   changed = true;
                   res.logs.push({
-                    action: existingRef ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
+                    action: existingRef && !emailChanged ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
                     details: `Acara Sesi ${s.session_no} (${s.session_time}) ${c.client_name} ${
-                      existingRef ? 'diperbarui' : 'dikirim'
+                      existingRef && !emailChanged ? 'diperbarui' : 'dikirim'
                     } ke ${s.photographer} (${email}).`
                   });
                 }

@@ -120,11 +120,13 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
 
   const [sessions, setSessions] = useState<FgSessionItem[]>([]);
   const [photographers, setPhotographers] = useState<string[]>([]);
+  const today = todayIsoInStudioZone();
+  const [selectedDate, setSelectedDate] = useState<string>(() => today);
   const [selectedFg, setSelectedFg] = useState<string>(() => {
     try {
-      return localStorage.getItem(FG_NAME_STORAGE_KEY) || '';
+      return localStorage.getItem(FG_NAME_STORAGE_KEY) || ALL_FG;
     } catch {
-      return '';
+      return ALL_FG;
     }
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -141,8 +143,6 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
   const [showHistory, setShowHistory] = useState(false);
   const [confirmJpgId, setConfirmJpgId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  const today = todayIsoInStudioZone();
 
   const applyBoard = (data: { photographers?: string[]; sessions?: FgSessionCardDoc[] }) => {
     if (Array.isArray(data.photographers)) setPhotographers(data.photographers);
@@ -429,16 +429,19 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
     const rawPending = mySessions.filter(isRawPending).sort((a, b) =>
       (a.fg_detail?.selection_submitted_at || '').localeCompare(b.fg_detail?.selection_submitted_at || '')
     );
-    const upcoming = mySessions
+    const dateFiltered = selectedDate
+      ? mySessions.filter(s => (s.photo_date || '').slice(0, 10) === selectedDate)
+      : mySessions;
+    const upcoming = dateFiltered
       .filter(s => s.status === 'confirmed' || s.status === 'photo_session')
       .sort(byDate);
-    const waitingClient = mySessions
+    const waitingClient = dateFiltered
       .filter(s => s.status === 'file_uploaded' || s.status === 'selection_pending')
       .sort(byDate);
     const used = new Set([...rawPending, ...upcoming, ...waitingClient].map(s => s.id));
-    const history = mySessions.filter(s => !used.has(s.id)).sort((a, b) => byDate(b, a));
-    return { rawPending, upcoming, waitingClient, history };
-  }, [mySessions]);
+    const history = dateFiltered.filter(s => !used.has(s.id)).sort((a, b) => byDate(b, a));
+    return { rawPending, upcoming, waitingClient, history, dateFilteredCount: dateFiltered.length };
+  }, [mySessions, selectedDate]);
 
   const openClient = effectiveSessions.find(s => s.id === openClientId) || null;
 
@@ -991,42 +994,108 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) =>
       <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 space-y-5 text-xs">
         {banner}
 
-        <div className="p-4 bg-[#12151D] border border-[#252A36] rounded-2xl space-y-2">
-          <label className="block font-semibold text-[#D8C49D]">Nama Anda</label>
-          <select
-            value={selectedFg}
-            onChange={e => setSelectedFg(e.target.value)}
-            className="w-full px-3 py-2.5 bg-[#0B0D12] border border-[#252A36] rounded-xl text-sm text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
-          >
-            <option value="">Pilih nama fotografer...</option>
-            {fgOptions.map(fg => (
-              <option key={fg.name} value={fg.name}>
-                {fg.label}
-              </option>
-            ))}
-            <option value={ALL_FG}>Semua fotografer</option>
-          </select>
+        <div className="p-4 bg-[#12151D] border border-[#252A36] rounded-2xl space-y-3">
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-[#D8C49D]">Tanggal Sesi Foto</label>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={e => setSelectedDate(e.target.value)}
+                aria-label="Pilih tanggal sesi foto"
+                className="flex-1 min-w-[160px] px-3 py-2.5 bg-[#0B0D12] border border-[#252A36] rounded-xl text-sm text-[#F2F1ED] focus:outline-none focus:border-[#C5A572] [color-scheme:dark]"
+              />
+              <button
+                type="button"
+                onClick={() => setSelectedDate(today)}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap ${
+                  selectedDate === today
+                    ? 'bg-[#C5A572] text-[#0B0C0F] border-[#C5A572]'
+                    : 'bg-[#171A20] text-[#9CA1AD] hover:text-[#F2F1ED] border-[#252A36]'
+                }`}
+              >
+                Hari Ini
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate('')}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap ${
+                  selectedDate === ''
+                    ? 'bg-[#C5A572] text-[#0B0C0F] border-[#C5A572]'
+                    : 'bg-[#171A20] text-[#9CA1AD] hover:text-[#F2F1ED] border-[#252A36]'
+                }`}
+              >
+                Semua
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-[#D8C49D]">Fotografer</label>
+            <select
+              value={selectedFg}
+              onChange={e => setSelectedFg(e.target.value)}
+              className="w-full px-3 py-2.5 bg-[#0B0D12] border border-[#252A36] rounded-xl text-sm text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+            >
+              <option value={ALL_FG}>Semua fotografer</option>
+              {fgOptions.map(fg => (
+                <option key={fg.name} value={fg.name}>
+                  {fg.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {!selectedFg ? (
-          <div className="p-8 text-center bg-[#12151D] border border-[#252A36] rounded-2xl text-[#9CA1AD]">
-            Pilih nama Anda untuk melihat klien yang dijadwalkan untuk Anda.
-          </div>
-        ) : mySessions.length === 0 ? (
-          <div className="p-8 text-center bg-[#12151D] border border-[#252A36] rounded-2xl text-[#9CA1AD]">
-            Belum ada klien yang dijadwalkan untuk {selectedFg === ALL_FG ? 'tim' : selectedFg}.
+        {groups.rawPending.length === 0 && groups.dateFilteredCount === 0 ? (
+          <div className="p-8 text-center bg-[#12151D] border border-[#252A36] rounded-2xl text-[#9CA1AD] space-y-3">
+            <p>
+              {selectedDate
+                ? `Belum ada jadwal sesi foto pada ${formatDateIndo(selectedDate)} untuk ${
+                    selectedFg === ALL_FG ? 'tim' : selectedFg
+                  }.`
+                : `Belum ada klien yang dijadwalkan untuk ${selectedFg === ALL_FG ? 'tim' : selectedFg}.`}
+            </p>
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate('')}
+                className="px-4 py-2 rounded-xl bg-[#C5A572]/15 hover:bg-[#C5A572]/25 border border-[#C5A572]/40 text-[#D8C49D] font-semibold"
+              >
+                Lihat Semua Tanggal
+              </button>
+            )}
           </div>
         ) : (
           <>
             <Section title="Tugas Upload RAW Tertunda" count={groups.rawPending.length} tone="raw">
               {groups.rawPending.map(s => renderRow(s, 'raw'))}
             </Section>
-            <Section title="Jadwal Sesi Mendatang" count={groups.upcoming.length}>
+            <Section
+              title={
+                selectedDate
+                  ? `Jadwal Sesi · ${formatDateIndo(selectedDate)}`
+                  : 'Jadwal Sesi Mendatang'
+              }
+              count={groups.upcoming.length}
+            >
               {groups.upcoming.map(s => renderRow(s))}
             </Section>
             <Section title="Menunggu Klien Memilih Foto" count={groups.waitingClient.length}>
               {groups.waitingClient.map(s => renderRow(s))}
             </Section>
+            {selectedDate && groups.upcoming.length === 0 && groups.waitingClient.length === 0 && groups.history.length === 0 && (
+              <div className="p-5 text-center bg-[#12151D] border border-[#252A36] rounded-2xl text-[#9CA1AD] space-y-2.5">
+                <p>Tidak ada jadwal sesi foto pada {formatDateIndo(selectedDate)}.</p>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('')}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#C5A572]/15 hover:bg-[#C5A572]/25 border border-[#C5A572]/40 text-[#D8C49D] font-semibold"
+                >
+                  Lihat Semua Tanggal
+                </button>
+              </div>
+            )}
             {groups.history.length > 0 && (
               <section className="space-y-2">
                 <button
