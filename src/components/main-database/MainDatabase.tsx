@@ -856,11 +856,13 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                 className="px-2.5 py-1.5 bg-[#111318] border border-[#292D35] rounded-lg text-xs text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
               >
                 <option value="">Assign FG Massal...</option>
-                {photographers.map(fg => (
-                  <option key={fg} value={fg}>
-                    {fg}
-                  </option>
-                ))}
+                {[...photographers]
+                  .sort((a, b) => a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' }))
+                  .map(fg => (
+                    <option key={fg} value={fg}>
+                      {fg}
+                    </option>
+                  ))}
               </select>
               <button
                 type="button"
@@ -1045,12 +1047,12 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                     className="rounded bg-[#111318] border-[#292D35] text-[#C5A572] focus:ring-0 cursor-pointer"
                   />
                 </th>
-                <th className="py-3.5 px-3 font-mono">1. Order ID</th>
-                <th className="py-3.5 px-3">2. Status</th>
-                <th className="py-3.5 px-3">3. Tgl Foto</th>
-                <th className="py-3.5 px-3">4. Paket &amp; Bayar</th>
-                <th className="py-3.5 px-3">5. Nama Klien</th>
-                <th className="py-3.5 px-3">6. Kampus</th>
+                <th className="py-3.5 px-3">1. Status</th>
+                <th className="py-3.5 px-3">2. Tgl Foto</th>
+                <th className="py-3.5 px-3">3. Jam Sesi</th>
+                <th className="py-3.5 px-3">4. Nama Klien</th>
+                <th className="py-3.5 px-3">5. Kampus</th>
+                <th className="py-3.5 px-3">6. Paket &amp; Bayar</th>
                 <th className="py-3.5 px-3">7. Fotografer</th>
                 <th className="py-3.5 px-4 text-right">Aksi</th>
               </tr>
@@ -1067,6 +1069,12 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                   const statusInfo = getStatusDetails(c.status);
                   const isActiveDrawer = activeClient?.id === c.id;
                   const isChecked = selectedIdSet.has(c.id);
+                  const rawSessionTime = (c.session_time || '').trim();
+                  const sessionTimeDisplay = rawSessionTime
+                    ? /wib/i.test(rawSessionTime)
+                      ? rawSessionTime
+                      : `${rawSessionTime} WIB`
+                    : '-';
 
                   return (
                     <tr
@@ -1097,12 +1105,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                         />
                       </td>
 
-                      {/* 1. Order ID */}
-                      <td className="py-3.5 px-3 font-mono font-bold text-[#C5A572]">
-                        {c.order_id}
-                      </td>
-
-                      {/* 2. Status (Only 07 Completed uses green) */}
+                      {/* 1. Status (Only 07 Completed uses green) */}
                       <td className="py-3.5 px-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
@@ -1111,12 +1114,25 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                         </span>
                       </td>
 
-                      {/* 3. Tgl Foto */}
-                      <td className="py-3.5 px-3 font-mono text-[#F2F1ED]">
+                      {/* 2. Tgl Foto */}
+                      <td className="py-3.5 px-3 font-mono text-[#F2F1ED] whitespace-nowrap">
                         {formatDateIndo(c.photo_date)}
                       </td>
 
-                      {/* 4. Paket & Pembayaran (Non-green badges to keep green exclusive to 07 Completed) */}
+                      {/* 3. Jam Sesi Foto */}
+                      <td className="py-3.5 px-3 font-mono text-[#D8C49D] whitespace-nowrap">
+                        {sessionTimeDisplay}
+                      </td>
+
+                      {/* 4. Nama Klien */}
+                      <td className="py-3.5 px-3 font-semibold text-[#F2F1ED]">
+                        {c.client_name}
+                      </td>
+
+                      {/* 5. Kampus */}
+                      <td className="py-3.5 px-3 text-[#9296A0]">{c.campus}</td>
+
+                      {/* 6. Paket & Pembayaran (Non-green badges to keep green exclusive to 07 Completed) */}
                       <td className="py-3.5 px-3">
                         <span className="text-[#F2F1ED] font-medium block">
                           {c.package_name}
@@ -1132,14 +1148,6 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                           {c.invoice_drive_status === 'uploaded' && ' · Drive ✓'}
                         </span>
                       </td>
-
-                      {/* 5. Nama Klien */}
-                      <td className="py-3.5 px-3 font-semibold text-[#F2F1ED]">
-                        {c.client_name}
-                      </td>
-
-                      {/* 6. Kampus */}
-                      <td className="py-3.5 px-3 text-[#9296A0]">{c.campus}</td>
 
                       {/* 7. Fotografer */}
                       <td className="py-3.5 px-3 text-[#9296A0]">

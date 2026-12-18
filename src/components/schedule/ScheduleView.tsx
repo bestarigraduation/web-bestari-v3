@@ -164,13 +164,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     return Array.from(map.entries());
   }, [filteredSessions]);
 
+  const sortedPhotographers = useMemo(
+    () => [...photographers].sort((a, b) => a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' })),
+    [photographers]
+  );
+
   const photographerOptions = useMemo(() => {
-    const set = new Set<string>(['Belum Ditugaskan', ...photographers]);
+    const set = new Set<string>(sortedPhotographers);
     for (const c of activeClients) {
-      if (c.photographer) set.add(c.photographer);
+      if (c.photographer && c.photographer !== 'Belum Ditugaskan') set.add(c.photographer);
     }
-    return Array.from(set);
-  }, [photographers, activeClients]);
+    const sorted = Array.from(set).sort((a, b) =>
+      a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' })
+    );
+    return ['Belum Ditugaskan', ...sorted];
+  }, [sortedPhotographers, activeClients]);
 
   return (
     <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto">
@@ -309,7 +317,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             >
               <option value="all">Semua Fotografer</option>
               <option value="unassigned">Belum Ada FG ({unassignedCount})</option>
-              {photographers.map(fg => (
+              {sortedPhotographers.map(fg => (
                 <option key={fg} value={fg}>
                   {fg}
                 </option>

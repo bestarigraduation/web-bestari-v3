@@ -290,72 +290,152 @@ export const PhotographerTeamPanel: React.FC<PhotographerTeamPanelProps> = ({
           </div>
         </form>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {photographers.map((fg, idx) => {
-            const p = profiles[fg] || {};
-            const isEditing = editingName === fg;
-            const calendarOn = Boolean(p.calendar_enabled && p.email);
-            return (
-              <div key={fg} className="p-3.5 bg-[#1D2027] border border-[#292D35] rounded-xl space-y-2">
-                {isEditing ? (
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      value={editDraft.name}
-                      onChange={e => setEditDraft({ ...editDraft, name: e.target.value })}
-                      className={`w-full ${inputClass} border-[#C5A572]`}
-                      placeholder="Nama fotografer"
-                    />
-                    <input
-                      type="email"
-                      value={editDraft.email}
-                      onChange={e => setEditDraft({ ...editDraft, email: e.target.value })}
-                      className={`w-full ${inputClass}`}
-                      placeholder="Email FG"
-                    />
-                    <input
-                      type="tel"
-                      value={editDraft.whatsapp}
-                      onChange={e => setEditDraft({ ...editDraft, whatsapp: e.target.value })}
-                      className={`w-full ${inputClass}`}
-                      placeholder="WhatsApp FG (08xx)"
-                    />
-                    <CalendarToggle
-                      checked={editDraft.calendar_enabled}
-                      onChange={v => setEditDraft({ ...editDraft, calendar_enabled: v })}
-                    />
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={saveEdit}
-                        className="px-3 py-1.5 rounded-lg bg-[#C5A572] text-[#0B0C0F] font-bold"
-                      >
-                        Simpan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingName(null)}
-                        className="px-3 py-1.5 rounded-lg bg-[#111318] text-[#9296A0] border border-[#292D35]"
-                      >
-                        Batal
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-[#C5A572] font-mono tabular-nums shrink-0">
-                          {String(idx + 1).padStart(2, '0')}.
-                        </span>
-                        <span className="font-semibold text-[#F2F1ED] truncate">{fg}</span>
-                        {savedName === fg && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+        {(() => {
+          const sortedPhotographers = [...photographers].sort((a, b) => {
+            const nameCmp = a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' });
+            if (nameCmp !== 0) return nameCmp;
+            const emailA = (profiles[a]?.email || '').trim().toLowerCase();
+            const emailB = (profiles[b]?.email || '').trim().toLowerCase();
+            return emailA.localeCompare(emailB, 'id', { sensitivity: 'base' });
+          });
+
+          return (
+            <div className="bg-[#111318] border border-[#292D35] rounded-xl overflow-hidden">
+              {/* Desktop Table Header (Main Database style, 1 row = 1 FG) */}
+              <div className="hidden md:grid md:grid-cols-[44px_minmax(150px,1.2fr)_minmax(190px,1.5fr)_minmax(130px,1fr)_170px_84px] items-center gap-3 px-4 py-3 bg-[#101216] border-b border-[#292D35] text-[11px] font-medium tracking-wider uppercase text-[#666B76]">
+                <span>No</span>
+                <span>Nama Fotografer</span>
+                <span>Email</span>
+                <span>WhatsApp</span>
+                <span>Google Calendar</span>
+                <span className="text-right">Aksi</span>
+              </div>
+
+              <div className="divide-y divide-[#292D35]/50">
+                {sortedPhotographers.map((fg, idx) => {
+                  const p = profiles[fg] || {};
+                  const isEditing = editingName === fg;
+                  const calendarOn = Boolean(p.calendar_enabled && p.email);
+
+                  if (isEditing) {
+                    return (
+                      <div key={fg} className="p-4 bg-[#1D2027]/70 space-y-2.5">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                          <input
+                            type="text"
+                            value={editDraft.name}
+                            onChange={e => setEditDraft({ ...editDraft, name: e.target.value })}
+                            className={`w-full ${inputClass} border-[#C5A572]`}
+                            placeholder="Nama fotografer"
+                          />
+                          <input
+                            type="email"
+                            value={editDraft.email}
+                            onChange={e => setEditDraft({ ...editDraft, email: e.target.value })}
+                            className={`w-full ${inputClass}`}
+                            placeholder="Email FG"
+                          />
+                          <input
+                            type="tel"
+                            value={editDraft.whatsapp}
+                            onChange={e => setEditDraft({ ...editDraft, whatsapp: e.target.value })}
+                            className={`w-full ${inputClass}`}
+                            placeholder="WhatsApp FG (08xx)"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                          <CalendarToggle
+                            checked={editDraft.calendar_enabled}
+                            onChange={v => setEditDraft({ ...editDraft, calendar_enabled: v })}
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={saveEdit}
+                              className="px-3.5 py-1.5 rounded-lg bg-[#C5A572] hover:bg-[#D8C49D] text-[#0B0C0F] font-bold"
+                            >
+                              Simpan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingName(null)}
+                              className="px-3.5 py-1.5 rounded-lg bg-[#111318] text-[#9296A0] border border-[#292D35]"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={fg}
+                      className="px-4 py-3 hover:bg-[#1D2027]/70 transition-colors flex flex-col md:grid md:grid-cols-[44px_minmax(150px,1.2fr)_minmax(190px,1.5fr)_minmax(130px,1fr)_170px_84px] md:items-center gap-2 md:gap-3"
+                    >
+                      <div className="flex items-center justify-between md:contents">
+                        <div className="flex items-center gap-2.5 md:contents">
+                          <span className="text-[#C5A572] font-mono tabular-nums text-xs">
+                            {String(idx + 1).padStart(2, '0')}.
+                          </span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-semibold text-[#F2F1ED] truncate">{fg}</span>
+                            {savedName === fg && (
+                              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 md:hidden">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(fg)}
+                            className="p-1.5 rounded-lg bg-[#171A20] hover:bg-[#252932] text-[#D8C49D] border border-[#292D35]"
+                            title="Edit data fotografer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeletePhotographer(fg)}
+                            className="p-1.5 rounded-lg bg-[#171A20] hover:bg-rose-950/60 text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
+                            title="Hapus FG"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[#9296A0] min-w-0">
+                        <Mail className="w-3 h-3 text-[#666B76] shrink-0" />
+                        <span className="truncate">{p.email || 'Email belum diisi'}</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[#9296A0] min-w-0">
+                        <Phone className="w-3 h-3 text-[#666B76] shrink-0" />
+                        <span className="truncate">
+                          {p.whatsapp ? formatWhatsappDisplay(p.whatsapp) : 'WhatsApp belum diisi'}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap ${
+                            calendarOn
+                              ? 'bg-emerald-950/40 border-emerald-700/50 text-emerald-300'
+                              : 'bg-[#171A20] border-[#292D35] text-[#666B76]'
+                          }`}
+                        >
+                          {calendarOn ? <CalendarCheck className="w-3 h-3" /> : <CalendarOff className="w-3 h-3" />}
+                          {calendarOn ? 'Undangan Calendar aktif' : 'Tanpa Calendar'}
+                        </span>
+                      </div>
+
+                      <div className="hidden md:flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => startEdit(fg)}
-                          className="p-1.5 rounded-lg bg-[#111318] hover:bg-[#252932] text-[#D8C49D] border border-[#292D35]"
+                          className="p-1.5 rounded-lg bg-[#171A20] hover:bg-[#252932] text-[#D8C49D] border border-[#292D35]"
                           title="Edit data fotografer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -363,39 +443,19 @@ export const PhotographerTeamPanel: React.FC<PhotographerTeamPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => onDeletePhotographer(fg)}
-                          className="p-1.5 rounded-lg bg-[#111318] hover:bg-rose-950/60 text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
+                          className="p-1.5 rounded-lg bg-[#171A20] hover:bg-rose-950/60 text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
                           title="Hapus FG"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <div className="pl-7 space-y-1 text-[#9296A0]">
-                      <div className="flex items-center gap-1.5 truncate">
-                        <Mail className="w-3 h-3 text-[#666B76] shrink-0" />
-                        <span className="truncate">{p.email || 'Email belum diisi'}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Phone className="w-3 h-3 text-[#666B76] shrink-0" />
-                        <span>{p.whatsapp ? formatWhatsappDisplay(p.whatsapp) : 'WhatsApp belum diisi'}</span>
-                      </div>
-                      <div
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
-                          calendarOn
-                            ? 'bg-emerald-950/40 border-emerald-700/50 text-emerald-300'
-                            : 'bg-[#111318] border-[#292D35] text-[#666B76]'
-                        }`}
-                      >
-                        {calendarOn ? <CalendarCheck className="w-3 h-3" /> : <CalendarOff className="w-3 h-3" />}
-                        {calendarOn ? 'Undangan Calendar aktif' : 'Tanpa Calendar (portal & WA)'}
-                      </div>
-                    </div>
-                  </>
-                )}
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

@@ -25,7 +25,10 @@ import {
   AlertTriangle,
   FileText,
   Upload,
-  Phone
+  Phone,
+  GripVertical,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import {
   PackagePlan,
@@ -64,6 +67,7 @@ interface SettingsViewProps {
   onAddPackage: (pkg: Omit<PackagePlan, 'id'>) => PackagePlan;
   onUpdatePackage: (pkgId: string, updates: Partial<PackagePlan>) => void;
   onDeletePackage: (pkgId: string) => void;
+  onReorderPackages?: (region: Region, orderedIds: string[]) => void;
   onAddAddon: (addon: Omit<AddOnItem, 'id'>) => AddOnItem;
   onUpdateAddon: (addonId: string, updates: Partial<AddOnItem>) => void;
   onDeleteAddon: (addonId: string) => void;
@@ -110,6 +114,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onAddPackage,
   onUpdatePackage,
   onDeletePackage,
+  onReorderPackages,
   onAddAddon,
   onUpdateAddon,
   onDeleteAddon,
@@ -153,6 +158,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newPkgQuota, setNewPkgQuota] = useState('25');
   const [newPkgDesc, setNewPkgDesc] = useState('');
   const [pkgFormError, setPkgFormError] = useState('');
+  const [dragPkgId, setDragPkgId] = useState<string | null>(null);
+  const [dragOverPkgId, setDragOverPkgId] = useState<string | null>(null);
 
   // Add-on edit & create states
   const [editingAddonId, setEditingAddonId] = useState<string | null>(null);
@@ -699,144 +706,246 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Belum ada paket untuk wilayah {activeRegion.toUpperCase()}.
                 </div>
               ) : (
-                <div className="bg-[#171A20] border border-[#292D35] rounded-2xl divide-y divide-[#252A36] overflow-hidden">
-                  {regionPackages.map(pkg => {
-                    const isEditing = editingPkgId === pkg.id;
-                    const isJustSaved = pkgSavedId === pkg.id;
-                    const isConfirmingDelete = confirmDeletePkgId === pkg.id;
+                <div className="space-y-2">
+                  {onReorderPackages && regionPackages.length > 1 && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#9296A0] px-1">
+                      <GripVertical className="w-3.5 h-3.5 text-[#C5A572] shrink-0" />
+                      <span>
+                        Seret paket ke atas/bawah (atau gunakan tombol panah) untuk mengatur urutan tampil di <strong className="text-[#D8C49D]">Form Reservasi</strong>.
+                      </span>
+                    </div>
+                  )}
+                  <div className="bg-[#171A20] border border-[#292D35] rounded-2xl divide-y divide-[#252A36] overflow-hidden">
+                    {regionPackages.map((pkg, pkgIdx) => {
+                      const isEditing = editingPkgId === pkg.id;
+                      const isJustSaved = pkgSavedId === pkg.id;
+                      const isConfirmingDelete = confirmDeletePkgId === pkg.id;
+                      const isDragging = dragPkgId === pkg.id;
+                      const isDragTarget = dragOverPkgId === pkg.id && dragPkgId && dragPkgId !== pkg.id;
 
-                    return (
-                      <div key={pkg.id} className="p-4 text-xs">
-                        {isEditing ? (
-                          <div className="space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                              <input
-                                type="text"
-                                value={pkgNameInput}
-                                onChange={e => setPkgNameInput(e.target.value)}
-                                placeholder="Nama Paket"
-                                className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] font-semibold focus:outline-none focus:border-[#C5A572]"
-                              />
-                              <input
-                                type="number"
-                                min={0}
-                                step={5000}
-                                value={pkgPriceInput}
-                                onChange={e => setPkgPriceInput(e.target.value)}
-                                placeholder="Harga (Rp)"
-                                className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] font-mono focus:outline-none focus:border-[#C5A572]"
-                              />
-                              <input
-                                type="number"
-                                min={0}
-                                value={pkgQuotaInput}
-                                onChange={e => setPkgQuotaInput(e.target.value)}
-                                placeholder="Kuota Edit"
-                                className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] font-mono focus:outline-none focus:border-[#C5A572]"
-                              />
-                              <input
-                                type="text"
-                                value={pkgDescInput}
-                                onChange={e => setPkgDescInput(e.target.value)}
-                                placeholder="Deskripsi singkat"
-                                className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
-                              />
+                      const applyOrder = (fromIdx: number, toIdx: number) => {
+                        if (!onReorderPackages) return;
+                        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx || toIdx >= regionPackages.length) return;
+                        const ids = regionPackages.map(p => p.id);
+                        const [moved] = ids.splice(fromIdx, 1);
+                        ids.splice(toIdx, 0, moved);
+                        onReorderPackages(activeRegion, ids);
+                      };
+
+                      return (
+                        <div
+                          key={pkg.id}
+                          draggable={Boolean(onReorderPackages && !isEditing)}
+                          onDragStart={e => {
+                            if (isEditing) return;
+                            setDragPkgId(pkg.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            try {
+                              e.dataTransfer.setData('text/plain', pkg.id);
+                            } catch {
+                              // abaikan
+                            }
+                          }}
+                          onDragOver={e => {
+                            if (!dragPkgId || dragPkgId === pkg.id) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverPkgId !== pkg.id) setDragOverPkgId(pkg.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverPkgId === pkg.id) setDragOverPkgId(null);
+                          }}
+                          onDrop={e => {
+                            e.preventDefault();
+                            const sourceId = dragPkgId || e.dataTransfer.getData('text/plain');
+                            setDragPkgId(null);
+                            setDragOverPkgId(null);
+                            if (!sourceId || sourceId === pkg.id) return;
+                            const fromIdx = regionPackages.findIndex(p => p.id === sourceId);
+                            const toIdx = pkgIdx;
+                            applyOrder(fromIdx, toIdx);
+                          }}
+                          onDragEnd={() => {
+                            setDragPkgId(null);
+                            setDragOverPkgId(null);
+                          }}
+                          className={`p-4 text-xs transition-colors ${
+                            isDragging
+                              ? 'opacity-45 bg-[#1D2027]'
+                              : isDragTarget
+                              ? 'bg-[#C5A572]/12 border-t-2 border-t-[#C5A572]'
+                              : 'hover:bg-[#1D2027]/40'
+                          }`}
+                        >
+                          {isEditing ? (
+                            <div className="space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                                <input
+                                  type="text"
+                                  value={pkgNameInput}
+                                  onChange={e => setPkgNameInput(e.target.value)}
+                                  placeholder="Nama Paket"
+                                  className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] font-semibold focus:outline-none focus:border-[#C5A572]"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={5000}
+                                  value={pkgPriceInput}
+                                  onChange={e => setPkgPriceInput(e.target.value)}
+                                  placeholder="Harga (Rp)"
+                                  className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] font-mono focus:outline-none focus:border-[#C5A572]"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={pkgQuotaInput}
+                                  onChange={e => setPkgQuotaInput(e.target.value)}
+                                  placeholder="Kuota Edit"
+                                  className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] font-mono focus:outline-none focus:border-[#C5A572]"
+                                />
+                                <input
+                                  type="text"
+                                  value={pkgDescInput}
+                                  onChange={e => setPkgDescInput(e.target.value)}
+                                  placeholder="Deskripsi singkat"
+                                  className="px-3 py-2 bg-[#111318] border border-[#292D35] rounded-lg text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                                />
+                              </div>
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPkgId(null)}
+                                  className="px-3 py-1.5 rounded-lg text-[#9296A0] bg-[#111318] border border-[#292D35]"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSavePackage(pkg.id)}
+                                  className="px-3 py-1.5 rounded-lg font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] flex items-center gap-1"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Simpan</span>
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setEditingPkgId(null)}
-                                className="px-3 py-1.5 rounded-lg text-[#9296A0] bg-[#111318] border border-[#292D35]"
-                              >
-                                Batal
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSavePackage(pkg.id)}
-                                className="px-3 py-1.5 rounded-lg font-bold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] flex items-center gap-1"
-                              >
-                                <Save className="w-3.5 h-3.5" />
-                                <span>Simpan</span>
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-2.5 flex-wrap">
-                                <span className="font-bold text-sm text-[#F2F1ED]">
-                                  {pkg.name}
-                                </span>
-                                <span className="text-[#666B76]">·</span>
-                                <span className="text-[#C5A572] font-mono tabular-nums">
-                                  {pkg.edit_quota} Foto Edit
-                                </span>
-                                {isJustSaved && (
-                                  <>
-                                    <span className="text-[#666B76]">·</span>
-                                    <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                                      <Check className="w-3 h-3" />
-                                      Tersimpan
+                          ) : (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                {onReorderPackages && (
+                                  <div
+                                    className="mt-0.5 flex items-center gap-1 text-[#666B76] hover:text-[#C5A572] cursor-grab active:cursor-grabbing select-none shrink-0"
+                                    title="Seret untuk mengubah urutan paket"
+                                  >
+                                    <GripVertical className="w-4 h-4" />
+                                    <span className="font-mono text-[11px] tabular-nums text-[#C5A572]/80">
+                                      {String(pkgIdx + 1).padStart(2, '0')}
                                     </span>
-                                  </>
+                                  </div>
+                                )}
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex items-center gap-2.5 flex-wrap">
+                                    <span className="font-bold text-sm text-[#F2F1ED]">
+                                      {pkg.name}
+                                    </span>
+                                    <span className="text-[#666B76]">·</span>
+                                    <span className="text-[#C5A572] font-mono tabular-nums">
+                                      {pkg.edit_quota} Foto Edit
+                                    </span>
+                                    {isJustSaved && (
+                                      <>
+                                        <span className="text-[#666B76]">·</span>
+                                        <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                                          <Check className="w-3 h-3" />
+                                          Tersimpan
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                  <p className="text-[#9296A0] truncate max-w-2xl">
+                                    {pkg.description}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                                <span className="font-bold text-sm text-[#F2F1ED] font-tabular">
+                                  {formatRupiah(pkg.price)}
+                                </span>
+
+                                {onReorderPackages && regionPackages.length > 1 && !isConfirmingDelete && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={pkgIdx === 0}
+                                      onClick={() => applyOrder(pkgIdx, pkgIdx - 1)}
+                                      className="p-1.5 rounded-lg bg-[#111318] hover:bg-[#252932] disabled:opacity-30 text-[#9296A0] hover:text-[#D8C49D] border border-[#292D35]"
+                                      title="Geser ke atas"
+                                      aria-label={`Geser ${pkg.name} ke atas`}
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={pkgIdx === regionPackages.length - 1}
+                                      onClick={() => applyOrder(pkgIdx, pkgIdx + 1)}
+                                      className="p-1.5 rounded-lg bg-[#111318] hover:bg-[#252932] disabled:opacity-30 text-[#9296A0] hover:text-[#D8C49D] border border-[#292D35]"
+                                      title="Geser ke bawah"
+                                      aria-label={`Geser ${pkg.name} ke bawah`}
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                )}
+
+                                {isConfirmingDelete ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onDeletePackage(pkg.id);
+                                        setConfirmDeletePkgId(null);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                                    >
+                                      Hapus
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeletePkgId(null)}
+                                      className="px-2.5 py-1 rounded-lg bg-[#111318] text-[#9296A0] border border-[#292D35]"
+                                    >
+                                      Batal
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditPackage(pkg)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#1D2027] hover:bg-[#252932] text-[#D8C49D] border border-[#292D35] font-semibold flex items-center gap-1 whitespace-nowrap"
+                                    >
+                                      <Edit3 className="w-3 h-3 text-[#C5A572]" />
+                                      <span>Ubah</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeletePkgId(pkg.id)}
+                                      className="p-1.5 rounded-lg bg-[#111318] hover:bg-rose-950/60 text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
+                                      title="Hapus paket"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
-                              <p className="text-[#9296A0] truncate max-w-2xl">
-                                {pkg.description}
-                              </p>
                             </div>
-
-                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                              <span className="font-bold text-sm text-[#F2F1ED] font-tabular">
-                                {formatRupiah(pkg.price)}
-                              </span>
-
-                              {isConfirmingDelete ? (
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onDeletePackage(pkg.id);
-                                      setConfirmDeletePkgId(null);
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
-                                  >
-                                    Hapus
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeletePkgId(null)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#111318] text-[#9296A0] border border-[#292D35]"
-                                  >
-                                    Batal
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEditPackage(pkg)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-[#1D2027] hover:bg-[#252932] text-[#D8C49D] border border-[#292D35] font-semibold flex items-center gap-1 whitespace-nowrap"
-                                  >
-                                    <Edit3 className="w-3 h-3 text-[#C5A572]" />
-                                    <span>Ubah</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeletePkgId(pkg.id)}
-                                    className="p-1.5 rounded-lg bg-[#111318] hover:bg-rose-950/60 text-[#9296A0] hover:text-rose-400 border border-[#292D35]"
-                                    title="Hapus paket"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

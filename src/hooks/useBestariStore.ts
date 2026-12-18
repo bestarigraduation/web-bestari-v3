@@ -2880,6 +2880,25 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     });
   };
 
+  const reorderPackages = (region: 'malang' | 'surabaya', orderedIds: string[]) => {
+    setPackages(prev => {
+      const regionPkgs = prev.filter(p => p.region === region);
+      const otherPkgs = prev.filter(p => p.region !== region);
+      const byId = new Map(regionPkgs.map(p => [p.id, p]));
+      const reordered: PackagePlan[] = [];
+      for (const id of orderedIds) {
+        const found = byId.get(id);
+        if (found) {
+          reordered.push(found);
+          byId.delete(id);
+        }
+      }
+      // Sertakan sisa paket bila ada
+      for (const rem of byId.values()) reordered.push(rem);
+      return region === 'malang' ? [...reordered, ...otherPkgs] : [...otherPkgs, ...reordered];
+    });
+  };
+
   const addAddon = (addon: Omit<AddOnItem, 'id'>): AddOnItem => {
     const newAddon: AddOnItem = {
       ...addon,
@@ -3084,6 +3103,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     addPackage,
     updatePackage,
     deletePackage,
+    reorderPackages,
     addAddon,
     updateAddon,
     deleteAddon,

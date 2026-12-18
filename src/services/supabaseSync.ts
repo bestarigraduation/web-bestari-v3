@@ -668,9 +668,10 @@ export async function syncSnapshotToSupabase(
       upsertAndPruneTable(
         'packages',
         'id',
-        snapshot.packages.map(pkg =>
+        snapshot.packages.map((pkg, idx) =>
           sanitizeForDb({
             ...pkg,
+            description: encodePackageOrderInDesc(pkg.description || '', idx),
             price: Number(pkg.price || 0),
             edit_quota: Math.max(0, Math.round(Number(pkg.edit_quota || 0))),
             is_active: Boolean(pkg.is_active)
@@ -811,8 +812,9 @@ export async function loadInitialSupabaseState(
   );
   transactions.forEach(t => known.transactions.set(t.id, JSON.stringify(sanitizeForDb(t))));
 
-  const packages = (pkgRes.data || []) as PackagePlan[];
-  packages.forEach(p => known.packages.set(p.id, JSON.stringify(sanitizeForDb(p))));
+  const rawPackages = (pkgRes.data || []) as PackagePlan[];
+  rawPackages.forEach(p => known.packages.set(p.id, JSON.stringify(sanitizeForDb(p))));
+  const packages = sortAndCleanPackages(rawPackages);
 
   const addons = (addonRes.data || []) as AddOnItem[];
   addons.forEach(a => known.addons.set(a.id, JSON.stringify(sanitizeForDb(a))));
@@ -922,6 +924,41 @@ export async function deleteProcessedQueueDocs(
   await supabase.from(tableName).delete().in('id', ids);
 }
 
+const PKG_ORD_MARK = '\u2063';
+
+function decodePackageOrderFromDesc(desc?: string): { text: string; order: number | null } {
+  const raw = desc || '';
+  const m = raw.match(/\u2063([\u200B\u200C]{8})\u2063$/);
+  if (!m) return { text: raw, order: null };
+  const bin = m[1].replace(/\u200B/g, '0').replace(/\u200C/g, '1');
+  const order = parseInt(bin, 2);
+  return { text: raw.slice(0, m.index), order: Number.isFinite(order) ? order : null };
+}
+
+function encodePackageOrderInDesc(desc: string, index: number): string {
+  const clean = decodePackageOrderFromDesc(desc).text;
+  const n = Math.max(0, Math.min(255, Math.floor(index)));
+  const bits = n
+    .toString(2)
+    .padStart(8, '0')
+    .replace(/0/g, '\u200B')
+    .replace(/1/g, '\u200C');
+  return `${clean}${PKG_ORD_MARK}${bits}${PKG_ORD_MARK}`;
+}
+
+function sortAndCleanPackages(rawList: PackagePlan[]): PackagePlan[] {
+  return rawList
+    .map((pkg, idx) => {
+      const { text, order } = decodePackageOrderFromDesc(pkg.description);
+      return {
+        pkg: { ...pkg, description: text },
+        order: order ?? 1000 + idx
+      };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map(item => item.pkg);
+}
+
 export async function fetchPublicCatalogFromSupabase(): Promise<{
   packages: PackagePlan[];
   addons: AddOnItem[];
@@ -932,7 +969,7 @@ export async function fetchPublicCatalogFromSupabase(): Promise<{
       supabase.from('packages').select('*').eq('is_active', true),
       supabase.from('addons').select('*').gte('price', 0)
     ]);
-    const packages = (pkgRes.data || []) as PackagePlan[];
+    const packages = sortAndCleanPackages((pkgRes.data || []) as PackagePlan[]);
     const addons = (addonRes.data || []) as AddOnItem[];
     if (packages.length === 0) return null;
     return { packages, addons };
