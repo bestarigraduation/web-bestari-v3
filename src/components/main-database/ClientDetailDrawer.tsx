@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   AddOnItem,
+  BookingStatus,
   ClientBooking,
   ClientSessionItem,
   Transaction,
@@ -129,6 +130,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   const [isEditingClient, setIsEditingClient] = useState(false);
   const [editError, setEditError] = useState('');
   const [editForm, setEditForm] = useState({
+    status: client.status as BookingStatus,
     client_name: client.client_name,
     phone: client.phone,
     instagram: client.instagram || '',
@@ -154,6 +156,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
     const normalizedFg = rawFg === '' ? 'Belum Ditugaskan' : rawFg;
     const isPresetFg = photographerOptions.includes(normalizedFg);
     setEditForm({
+      status: client.status,
       client_name: client.client_name,
       phone: client.phone,
       instagram: client.instagram || '',
@@ -177,7 +180,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
     setConfirmVerifyPelunasan(false);
     setPelunasanFeedback(null);
     setConfirmSendDrive(false);
-  }, [client.id, client.photographer, photographers]);
+  }, [client.id, client.status, client.photographer, photographers]);
 
   // Pesan hasil hilang otomatis
   useEffect(() => {
@@ -296,7 +299,15 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
     const chosenPackage = packages.find(p => p.id === editForm.package_id);
 
+    const statusChanged = editForm.status !== client.status;
     onUpdateClient(client.id, {
+      ...(statusChanged
+        ? {
+            status: editForm.status,
+            editing_finished:
+              editForm.status === 'final_access' || editForm.status === 'completed'
+          }
+        : {}),
       client_name: editForm.client_name.trim(),
       phone: editForm.phone.trim(),
       instagram: editForm.instagram.trim(),
@@ -741,6 +752,31 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </div>
 
               <div className="space-y-1 sm:col-span-2">
+                <label className="text-[#9296A0] font-semibold block">
+                  Status Tahapan (Koreksi Manual)
+                </label>
+                <select
+                  value={editForm.status}
+                  onChange={e =>
+                    setEditForm({ ...editForm, status: e.target.value as BookingStatus })
+                  }
+                  className="w-full px-3 py-2 bg-[#111318] border border-[#C5A572]/50 rounded-lg text-[#F2F1ED] font-semibold focus:outline-none focus:border-[#C5A572]"
+                >
+                  <option value="confirmed">01 Booking Confirmed</option>
+                  <option value="photo_session">02 Photo Session</option>
+                  <option value="file_uploaded">03 Photo Gallery</option>
+                  <option value="selection_pending">04 Photo Selection</option>
+                  <option value="editing">05 Editing Process</option>
+                  <option value="final_access">06 Final Access</option>
+                  <option value="completed">07 Completed</option>
+                  <option value="cancelled">Dibatalkan</option>
+                </select>
+                <p className="text-[11px] text-[#787D87]">
+                  Gunakan ini bila perlu mengembalikan/mengubah tahap klien secara manual (mis. dari 06 Final Access kembali ke 05 Editing).
+                </p>
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
                 <label className="text-[#9296A0] font-semibold block">Link Folder Google Drive</label>
                 <input
                   type="url"
@@ -1009,7 +1045,16 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </div>
 
                   <button
-                    onClick={() => onFinishEditingAndOpenFinalAccess(client.id)}
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Yakin hasil editing untuk ${client.client_name} sudah selesai diunggah dan ingin membuka 06 Final Access?`
+                        )
+                      ) {
+                        onFinishEditingAndOpenFinalAccess(client.id);
+                      }
+                    }}
                     className="w-full py-3 px-4 rounded-xl bg-[#D8BC8B] hover:bg-[#C5A572] text-[#0B0C0F] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <CheckCircle2 className="w-4 h-4" />
@@ -1022,11 +1067,18 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {client.status === 'final_access' && (
                 <div className="space-y-2.5 pt-1">
                   <button
-                    onClick={() =>
-                      onUpdateClient(client.id, {
-                        status: 'completed'
-                      })
-                    }
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Tandai proyek ${client.client_name} sebagai 07 Completed (Selesai)?`
+                        )
+                      ) {
+                        onUpdateClient(client.id, {
+                          status: 'completed'
+                        });
+                      }
+                    }}
                     className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#0B0C0F] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <CheckCircle2 className="w-4 h-4" />

@@ -1439,7 +1439,15 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                     {/* Single-Click "EDITING SELESAI & BUKA FINAL ACCESS" Button */}
                     <button
                       type="button"
-                      onClick={() => onFinishEditingAndOpenFinalAccess(client.id)}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Yakin hasil editing untuk ${client.client_name} sudah selesai diunggah dan ingin membuka 06 Final Access?`
+                          )
+                        ) {
+                          onFinishEditingAndOpenFinalAccess(client.id);
+                        }
+                      }}
                       className="mt-auto w-full min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-[#0B0C0F] bg-[#C5A572] hover:bg-[#D8C49D] rounded-full transition-colors cursor-pointer"
                       title="Satu tombol: mengubah status jadi Final Access, membuka folder Edited Files, menerbitkan invoice, dan masa akses 7 hari kalender"
                     >
