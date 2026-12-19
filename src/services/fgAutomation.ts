@@ -121,18 +121,6 @@ export interface AutomationContext {
   fgH1Template?: string;
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function htmlLink(url: string, label: string): string {
-  return `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
-}
-
 export function buildSessionEventBody(
   c: ClientBooking,
   email: string,
@@ -142,36 +130,33 @@ export function buildSessionEventBody(
   const waLink = buildFgClientWaLink(c, fgName, ctx.fgH1Template);
   const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
   const addonsText = addonNames(c, ctx.addons).join(', ') || '-';
-  const notesHtml = escapeHtml(c.notes?.trim() || '-').replace(/\r?\n/g, '<br>');
+  const notesText = (c.notes?.trim() || '-').replace(/\r?\n/g, '\n');
   const lines = [
     'BESTARI GRADUATION · JADWAL SESI FOTO',
     '',
-    `Klien : ${escapeHtml(c.client_name || '-')}`,
-    `WhatsApp : ${escapeHtml(c.phone || '-')}`,
-    `Instagram : ${escapeHtml(c.instagram || '-')}`,
-    `Kampus : ${escapeHtml(c.campus || '-')}`,
-    `Lokasi / spot : ${escapeHtml(c.photo_location || '-')}`,
-    `Hari, tanggal : ${escapeHtml(formatDayDateIndoLong(c.photo_date))}`,
-    `Jam : ${escapeHtml(formatSessionTimeLabel(c.session_time))}`,
-    `Paket : ${escapeHtml(c.package_name || '-')} (kuota ${c.edit_quota || 0} edit)`,
-    `Add-on : ${escapeHtml(addonsText)}`,
-    `Catatan konsep : ${notesHtml}`,
-    `Order ID : ${escapeHtml(c.order_id)}`,
-    '',
     '💬 Hubungi klien H-1 (sekali klik, pesan sudah terisi):',
-    waLink
-      ? htmlLink(waLink, `Chat WhatsApp ${c.client_name || 'Klien'} (H-1)`)
-      : '(nomor WhatsApp klien belum ada)',
+    waLink || '(nomor WhatsApp klien belum ada)',
     '',
     '📁 Folder utama klien (JPG ke subfolder JPG, RAW pilihan ke subfolder RAW):',
-    c.drive_folder_url
-      ? htmlLink(c.drive_folder_url, 'Buka Folder Google Drive Klien')
-      : '(folder Drive belum dibuat, hubungi admin)',
+    c.drive_folder_url || '(folder Drive belum dibuat, hubungi admin)',
     '',
     '🔗 Detail & tombol status di Portal Tim FG:',
-    htmlLink(portalUrl, 'Buka Portal Tim FG'),
+    portalUrl,
     '',
-    'Setelah semua JPG terunggah, tekan "JPG Selesai Diunggah" di Portal Tim FG.'
+    'Setelah semua JPG terunggah, tekan "JPG Selesai Diunggah" di Portal Tim FG.',
+    '',
+    'DATA KLIEN',
+    `Klien : ${c.client_name || '-'}`,
+    `WhatsApp : ${c.phone || '-'}`,
+    `Instagram : ${c.instagram || '-'}`,
+    `Kampus : ${c.campus || '-'}`,
+    `Lokasi / spot : ${c.photo_location || '-'}`,
+    `Hari, tanggal : ${formatDayDateIndoLong(c.photo_date)}`,
+    `Jam : ${formatSessionTimeLabel(c.session_time)}`,
+    `Paket : ${c.package_name || '-'} (kuota ${c.edit_quota || 0} edit)`,
+    `Add-on : ${addonsText}`,
+    `Catatan konsep : ${notesText}`,
+    `Order ID : ${c.order_id}`
   ];
 
   const range = parseSessionRange(c.photo_date, c.session_time);
@@ -179,7 +164,7 @@ export function buildSessionEventBody(
   return {
     summary: `📸 BESTARI: ${c.client_name} · ${c.campus || '-'}`,
     location: [c.photo_location, c.campus].filter(Boolean).join(', '),
-    description: lines.join('<br>'),
+    description: lines.join('\n'),
     start: range ? { dateTime: range.start, timeZone: STUDIO_TIME_ZONE } : { date },
     end: range ? { dateTime: range.end, timeZone: STUDIO_TIME_ZONE } : { date: addDaysIso(date, 1) },
     attendees: [{ email }],
@@ -206,26 +191,24 @@ export function buildRawEventBody(
   const lines = [
     'TUGAS UPLOAD RAW PILIHAN KLIEN · BESTARI GRADUATION',
     '',
-    `Klien : ${escapeHtml(c.client_name)} (${escapeHtml(c.campus || '-')})`,
-    `Klien setor list : ${escapeHtml(c.selection_submitted_at || '-')}`,
+    `Klien : ${c.client_name} (${c.campus || '-'})`,
+    `Klien setor list : ${c.selection_submitted_at || '-'}`,
     `Progres : ${raw ? `${raw.found}/${expected} file terdeteksi` : `0/${expected} file`}`,
     '',
     `Kode foto yang ${raw && raw.found > 0 ? 'belum ada' : 'perlu diunggah'}:`,
-    escapeHtml(missing.join(', ') || '-'),
+    missing.join(', ') || '-',
     '',
     '📁 Upload ke subfolder RAW:',
-    rawFolderUrl
-      ? htmlLink(rawFolderUrl, 'Buka Subfolder RAW di Google Drive')
-      : '(folder belum tersedia, hubungi admin)',
+    rawFolderUrl || '(folder belum tersedia, hubungi admin)',
     '',
     '🔗 Portal Tim FG:',
-    htmlLink(portalUrl, 'Buka Portal Tim FG'),
+    portalUrl,
     '',
     'Nama file jangan diubah. Acara ini pindah ke hari ini setiap hari dan hilang otomatis setelah semua RAW terdeteksi.'
   ];
   return {
     summary: `⏳ Upload RAW: ${c.client_name} · ${remainingText}`,
-    description: lines.join('<br>'),
+    description: lines.join('\n'),
     start: { date: ctx.today },
     end: { date: addDaysIso(ctx.today, 1) },
     attendees: [{ email }],
@@ -456,9 +439,10 @@ export async function runFgAutomation(
                     ? `📸 BESTARI (Sesi ${s.session_no}/${effectiveMultiSessions.length}): ${c.client_name} · ${c.campus || '-'}`
                     : `📸 BESTARI: ${c.client_name} · ${c.campus || '-'}`
                 };
-                const sig = simpleHash(JSON.stringify(body));
+                const sig = `v2:${simpleHash(JSON.stringify(body))}`;
                 const emailChanged = Boolean(existingRef && existingRef.email !== email);
-                if (!existingRef || emailChanged || existingRef.sig !== sig) {
+                const isLegacyInvite = Boolean(existingRef && !existingRef.sig.startsWith('v2:'));
+                if (!existingRef || emailChanged || (!isLegacyInvite && existingRef.sig !== sig)) {
                   // Sertakan hash email pada eventId agar saat ganti FG, Google Calendar selalu membuat undangan baru yang pasti terkirim
                   const eventId =
                     existingRef && !emailChanged
@@ -517,16 +501,29 @@ export async function runFgAutomation(
           const email = calendarEmailFor(ctx.profiles, c.photographer);
           if (email) {
             const body = buildSessionEventBody(effective, email, ctx);
-            const sig = simpleHash(JSON.stringify(body));
-            if (!wf.gcal_session || wf.gcal_session.sig !== sig) {
-              const eventId = wf.gcal_session?.event_id || buildDeterministicEventId('bgs', c.id);
-              await syncCalendarEvent(wf.gcal_session, eventId, body, 'all');
+            const sig = `v2:${simpleHash(JSON.stringify(body))}`;
+            const emailChanged = Boolean(wf.gcal_session && wf.gcal_session.email !== email);
+            const isLegacyInvite = Boolean(wf.gcal_session && !wf.gcal_session.sig.startsWith('v2:'));
+            if (!wf.gcal_session || emailChanged || (!isLegacyInvite && wf.gcal_session.sig !== sig)) {
+              const eventId =
+                wf.gcal_session && !emailChanged
+                  ? wf.gcal_session.event_id
+                  : buildDeterministicEventId('bgs', `${c.id}-${simpleHash(email)}`);
+              if (emailChanged && wf.gcal_session) {
+                await deleteCalendarEvent(wf.gcal_session.event_id, 'all').catch(() => {});
+              }
+              await syncCalendarEvent(
+                wf.gcal_session && !emailChanged ? wf.gcal_session : undefined,
+                eventId,
+                body,
+                'all'
+              );
               const ref: CalendarEventRef = { event_id: eventId, email, sig, synced_at: nowIso };
               res.workflowPatch = { ...(res.workflowPatch || {}), gcal_session: ref, calendar_error: undefined };
               res.logs.push({
-                action: wf.gcal_session ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
+                action: wf.gcal_session && !emailChanged ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
                 details: `Acara sesi foto ${c.client_name} ${
-                  wf.gcal_session ? 'diperbarui' : 'dikirim'
+                  wf.gcal_session && !emailChanged ? 'diperbarui' : 'dikirim'
                 } ke ${c.photographer} (${email}).`
               });
             }
