@@ -1,42 +1,106 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CreditCard,
-  DollarSign,
   TrendingUp,
   AlertCircle,
   Plus,
-  Filter,
   CheckCircle2,
-  Clock,
   Send,
-  FileText,
-  Download
+  Download,
+  Users,
+  Wallet,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  X,
+  Clock
 } from 'lucide-react';
-import { Transaction, ClientBooking } from '../../types';
+import {
+  Transaction,
+  ClientBooking,
+  PhotographerProfiles,
+  FreelancePayoutItem,
+  BookingStatus
+} from '../../types';
 import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
 import { CountUp } from '../common/CountUp';
 import { findOrphanTransactions } from '../../utils/transactions';
+import {
+  buildFreelanceFinanceSummary,
+  formatDurationIndo,
+  type FreelanceFgLedger
+} from '../../utils/freelanceFinance';
 
 interface FinanceViewProps {
   transactions: Transaction[];
   clients: ClientBooking[];
+  photographers?: string[];
+  photographerProfiles?: PhotographerProfiles;
   selectedYear: number;
   onOpenNewTransactionModal: () => void;
   onRemoveOrphanTransactions?: () => number;
+  onAddFreelancePayout?: (
+    fgName: string,
+    payout: Omit<FreelancePayoutItem, 'id' | 'created_at'>
+  ) => void;
+  onDeleteFreelancePayout?: (fgName: string, payoutId: string) => void;
+}
+
+const STATUS_SHORT_LABEL: Record<BookingStatus, string> = {
+  confirmed: '01 Confirmed',
+  photo_session: '02 Photo Session',
+  file_uploaded: '03 Photo Gallery',
+  selection_pending: '03 Photo Gallery',
+  selection_submitted: '04 Selection',
+  editing: '05 Editing',
+  final_access: '06 Final Access',
+  completed: '07 Completed',
+  cancelled: 'Dibatalkan'
+};
+
+const PAYOUT_METHODS = [
+  'Transfer SeaBank',
+  'Transfer BCA',
+  'Transfer Mandiri',
+  'Transfer BRI',
+  'Transfer BNI',
+  'QRIS / E-Wallet',
+  'Cash'
+];
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export const FinanceView: React.FC<FinanceViewProps> = ({
   transactions,
   clients,
+  photographers = [],
+  photographerProfiles = {},
   selectedYear,
   onOpenNewTransactionModal,
-  onRemoveOrphanTransactions
+  onRemoveOrphanTransactions,
+  onAddFreelancePayout,
+  onDeleteFreelancePayout
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
   const [confirmOrphanCleanup, setConfirmOrphanCleanup] = useState(false);
   const orphanTransactions = findOrphanTransactions(transactions, clients);
   const orphanTotal = orphanTransactions.reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  const [activeTab, setActiveTab] = useState<'transactions' | 'outstanding'>('transactions');
+  const [activeTab, setActiveTab] = useState<'transactions' | 'outstanding' | 'freelance'>(
+    'transactions'
+  );
+  const [expandedFgKey, setExpandedFgKey] = useState<string | null>(null);
+  const [payoutTarget, setPayoutTarget] = useState<FreelanceFgLedger | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState<string>('');
+  const [payoutDate, setPayoutDate] = useState<string>(getTodayIso());
+  const [payoutMethod, setPayoutMethod] = useState<string>(PAYOUT_METHODS[0]);
+  const [payoutNotes, setPayoutNotes] = useState<string>('');
+  const [payoutError, setPayoutError] = useState<string | null>(null);
 
   // Filter clients by selected year
   const yearClients = clients.filter(c => c.booking_year === selectedYear);
@@ -54,6 +118,17 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   // Outstanding
   const outstandingAmount = Math.max(0, bookingRevenue - cashReceived);
 
+  // Freelance Finance Summary (sesi mulai status 03 Photo Gallery ke atas)
+  const freelanceSummary = useMemo(
+    () => buildFreelanceFinanceSummary(clients, photographers, photographerProfiles, selectedYear),
+    [clients, photographers, photographerProfiles, selectedYear]
+  );
+
+  // Profit Vendor (Uang Bersih setelah seluruh hak fee freelance)
+  const vendorNetProfit = cashReceived - freelanceSummary.totalFreelanceFee;
+  // Kas riil di rekening setelah nominal freelance yang sudah dibayarkan
+  const cashAfterPaidFreelance = cashReceived - freelanceSummary.totalFreelancePaid;
+
   // Filtered transactions
   const filteredTransactions = transactions.filter(t => {
     if (filterType === 'all') return true;
@@ -64,6 +139,34 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const outstandingClients = yearClients.filter(
     c => c.payment_status === 'DP' && c.paid_amount < (c.total_price || c.package_price)
   );
+
+  const openPayoutModal = (ledger: FreelanceFgLedger) => {
+    setPayoutTarget(ledger);
+    setPayoutAmount(ledger.remainingDue > 0 ? String(ledger.remainingDue) : '');
+    setPayoutDate(getTodayIso());
+    setPayoutMethod(PAYOUT_METHODS[0]);
+    setPayoutNotes('');
+    setPayoutError(null);
+  };
+
+  const handleSubmitPayout = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payoutTarget || !onAddFreelancePayout) return;
+    const numericAmount = Number(String(payoutAmount).replace(/[^0-9]/g, ''));
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setPayoutError('Nominal pembayaran harus lebih dari Rp 0.');
+      return;
+    }
+    onAddFreelancePayout(payoutTarget.profileKey, {
+      year: selectedYear,
+      date: payoutDate || getTodayIso(),
+      amount: numericAmount,
+      payment_method: payoutMethod,
+      notes: payoutNotes.trim() || undefined
+    });
+    setPayoutTarget(null);
+    setPayoutError(null);
+  };
 
   const handleExportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -93,7 +196,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       ]);
       csvContent = [headers, ...rows].map(row => row.map(esc).join(',')).join('\n');
       filename = `bestari-transaksi-${selectedYear}.csv`;
-    } else {
+    } else if (activeTab === 'outstanding') {
       const headers = [
         'ID Pesanan',
         'Nama Klien',
@@ -121,6 +224,31 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       });
       csvContent = [headers, ...rows].map(row => row.map(esc).join(',')).join('\n');
       filename = `bestari-piutang-${selectedYear}.csv`;
+    } else {
+      const headers = [
+        'Fotografer',
+        'Fee / Jam (IDR)',
+        'Aturan 30 Menit',
+        'Jumlah Sesi (>= 03)',
+        'Total Durasi',
+        'Total Fee (IDR)',
+        'Sudah Dibayar (IDR)',
+        'Sisa Tanggungan (IDR)'
+      ];
+      const rows = freelanceSummary.ledgers.map(l => [
+        l.fgName,
+        l.feePerHour,
+        l.halfHourMode === 'fixed' && l.feeHalfHourFixed > 0
+          ? `Nominal pasti (${formatRupiah(l.feeHalfHourFixed)})`
+          : '50% dari tarif 1 jam',
+        l.sessions.length,
+        formatDurationIndo(l.totalMinutes),
+        l.totalFee,
+        l.totalPaid,
+        l.remainingDue
+      ]);
+      csvContent = [headers, ...rows].map(row => row.map(esc).join(',')).join('\n');
+      filename = `bestari-freelance-${selectedYear}.csv`;
     }
 
     const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
@@ -142,11 +270,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <div className="flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-[#C5A572]" />
             <h2 className="text-base font-bold text-[#F2F1ED]">
-              Keuangan &amp; Arus Kas Masuk ({selectedYear})
+              Keuangan &amp; Arus Kas ({selectedYear})
             </h2>
           </div>
           <p className="text-xs text-[#9296A0]">
-            Sistem pencatatan pemasukan bisnis fotografi Bestari. Hanya pembayaran yang telah diverifikasi yang dihitung sebagai Cash Received.
+            Pencatatan pemasukan klien, tanggungan pembayaran fotografer freelance, serta profit bersih vendor Bestari.
           </p>
         </div>
 
@@ -171,7 +299,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
       </div>
 
-      {/* 2. Three Primary Financial Metric Cards (Section 15) */}
+      {/* 2A. Row 1: Primary Revenue & Cash Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         {/* Metric 1: Booking Revenue */}
         <div className="p-4 sm:p-5 bg-[#171A20] border border-[#292D35] rounded-2xl space-y-2">
@@ -213,6 +341,88 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <p className="text-xs text-[#9296A0]">
             {outstandingClients.length} klien dalam proses pelunasan
           </p>
+        </div>
+      </div>
+
+      {/* 2B. Row 2: Freelance Payable & Net Vendor Profit */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+        {/* Metric 4: Tanggungan Freelance */}
+        <div
+          className={`p-4 sm:p-5 bg-[#171A20] rounded-2xl space-y-2 border ${
+            freelanceSummary.totalFreelanceDue > 0
+              ? 'border-rose-900/50'
+              : 'border-emerald-900/40'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs uppercase font-semibold">
+            <span
+              className={
+                freelanceSummary.totalFreelanceDue > 0 ? 'text-rose-300' : 'text-emerald-400'
+              }
+            >
+              Tanggungan Freelance
+            </span>
+            <Users
+              className={`w-4 h-4 ${
+                freelanceSummary.totalFreelanceDue > 0 ? 'text-rose-300' : 'text-emerald-400'
+              }`}
+            />
+          </div>
+          <div
+            className={`text-2xl lg:text-3xl font-extrabold font-tabular ${
+              freelanceSummary.totalFreelanceDue > 0 ? 'text-rose-300' : 'text-emerald-400'
+            }`}
+          >
+            <CountUp value={freelanceSummary.totalFreelanceDue} format="rupiah" />
+          </div>
+          <div className="text-xs text-[#9296A0] space-y-0.5">
+            <p>
+              Sudah dibayar{' '}
+              <span className="text-[#F2F1ED] font-semibold">
+                {formatRupiah(freelanceSummary.totalFreelancePaid)}
+              </span>{' '}
+              · {freelanceSummary.unpaidFgCount} FG belum lunas
+            </p>
+            <p className="text-[11px] text-[#787D87]">
+              Total hak fee {formatRupiah(freelanceSummary.totalFreelanceFee)} dari sesi status 03 Photo Gallery ke atas
+            </p>
+          </div>
+        </div>
+
+        {/* Metric 5: Profit Vendor (Uang Bersih) */}
+        <div className="p-4 sm:p-5 bg-[#171A20] border border-[#C5A572]/40 rounded-2xl space-y-2">
+          <div className="flex items-center justify-between text-xs text-[#D8C49D] uppercase font-semibold">
+            <span>Profit Vendor (Uang Bersih)</span>
+            <Wallet className="w-4 h-4 text-[#C5A572]" />
+          </div>
+          <div
+            className={`text-2xl lg:text-3xl font-extrabold font-tabular ${
+              vendorNetProfit < 0 ? 'text-rose-400' : 'text-[#E6D2AC]'
+            }`}
+          >
+            {vendorNetProfit < 0 ? (
+              <span>-{formatRupiah(Math.abs(vendorNetProfit))}</span>
+            ) : (
+              <CountUp value={vendorNetProfit} format="rupiah" />
+            )}
+          </div>
+          <div className="text-xs text-[#9296A0] space-y-0.5">
+            <p>
+              Cash Received dikurangi total hak fee freelance (
+              <span className="text-[#F2F1ED] font-semibold">
+                {formatRupiah(freelanceSummary.totalFreelanceFee)}
+              </span>
+              )
+            </p>
+            <p className="text-[11px] text-[#787D87]">
+              Kas riil saat ini (setelah freelance terbayar):{' '}
+              <span className="text-emerald-300 font-semibold">
+                {cashAfterPaidFreelance < 0
+                  ? `-${formatRupiah(Math.abs(cashAfterPaidFreelance))}`
+                  : formatRupiah(cashAfterPaidFreelance)}
+              </span>
+            </p>
+          </div>
         </div>
       </div>
 
@@ -269,12 +479,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
       )}
 
-      {/* 3. Sub-navigation tabs: Transactions vs Outstanding */}
-      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 border-b border-[#292D35] pb-2">
+      {/* 3. Sub-navigation tabs: Transactions vs Outstanding vs Freelance */}
+      <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 border-b border-[#292D35] pb-2">
         <button
           type="button"
           onClick={() => setActiveTab('transactions')}
-          className={`min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center ${
+          className={`min-h-[44px] sm:min-h-0 px-2.5 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center ${
             activeTab === 'transactions'
               ? 'text-[#0B0C0F] bg-[#C5A572]'
               : 'text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20]'
@@ -286,13 +496,28 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab('outstanding')}
-          className={`min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center ${
+          className={`min-h-[44px] sm:min-h-0 px-2.5 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center ${
             activeTab === 'outstanding'
               ? 'text-[#0B0C0F] bg-[#C5A572]'
               : 'text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20]'
           }`}
         >
           Outstanding ({outstandingClients.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('freelance')}
+          className={`min-h-[44px] sm:min-h-0 px-2.5 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-colors text-center flex items-center justify-center gap-1.5 ${
+            activeTab === 'freelance'
+              ? 'text-[#0B0C0F] bg-[#C5A572]'
+              : 'text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#171A20]'
+          }`}
+        >
+          <span>Pembayaran Freelance ({freelanceSummary.ledgers.length})</span>
+          {freelanceSummary.unpaidFgCount > 0 && activeTab !== 'freelance' && (
+            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+          )}
         </button>
       </div>
 
@@ -464,6 +689,399 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Pembayaran Freelance */}
+      {activeTab === 'freelance' && (
+        <div className="bg-[#171A20] border border-[#292D35] rounded-xl p-3.5 sm:p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-[#111318] border border-[#292D35] text-xs text-[#9296A0]">
+            <span>
+              Sesi otomatis masuk tanggungan sejak status <strong className="text-[#F2F1ED]">03 Photo Gallery</strong> ke atas.
+              Tarif per jam &amp; aturan sesi 30 menit diatur di <strong className="text-[#D8C49D]">Settings &gt; Tim Fotografer</strong>.
+            </span>
+            <span className="font-mono text-[11px] text-[#C5A572] shrink-0">
+              Tahun {selectedYear}
+            </span>
+          </div>
+
+          {freelanceSummary.ledgers.length === 0 ? (
+            <div className="py-10 px-4 text-center space-y-2">
+              <Users className="w-8 h-8 text-[#666B76] mx-auto" />
+              <p className="text-sm font-semibold text-[#F2F1ED]">
+                Belum ada fotografer freelance yang diatur tarifnya
+              </p>
+              <p className="text-xs text-[#9296A0] max-w-md mx-auto">
+                Buka menu <strong className="text-[#D8C49D]">Settings &gt; Tim Fotografer</strong> lalu isi kolom{' '}
+                <strong>Fee / Jam (Rp)</strong> pada fotografer freelance. Fotografer dengan fee Rp 0 dianggap owner/internal dan tidak masuk tanggungan.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {freelanceSummary.ledgers.map(ledger => {
+                const isExpanded = expandedFgKey === ledger.profileKey;
+                const halfHourDesc =
+                  ledger.halfHourMode === 'fixed' && ledger.feeHalfHourFixed > 0
+                    ? `30 mnt: ${formatRupiah(ledger.feeHalfHourFixed)}`
+                    : '30 mnt: 50%';
+
+                return (
+                  <div
+                    key={ledger.profileKey}
+                    className="bg-[#12151C] border border-[#292D35] rounded-xl overflow-hidden"
+                  >
+                    {/* Summary Row */}
+                    <div className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedFgKey(isExpanded ? null : ledger.profileKey)
+                        }
+                        className="flex items-start sm:items-center gap-2.5 text-left min-w-0 flex-1"
+                      >
+                        <span className="mt-0.5 sm:mt-0 p-1 rounded-lg bg-[#1D2027] text-[#C5A572] shrink-0">
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm text-[#F2F1ED]">
+                              {ledger.fgName}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-[#1D2027] border border-[#292D35] text-[#D8C49D]">
+                              {formatRupiah(ledger.feePerHour)}/jam
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md text-[10px] bg-[#1D2027] border border-[#292D35] text-[#9296A0]">
+                              {halfHourDesc}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#9296A0] flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                            <span>
+                              Handle: <strong className="text-[#F2F1ED]">{ledger.sessions.length} sesi</strong>{' '}
+                              ({formatDurationIndo(ledger.totalMinutes)})
+                            </span>
+                            <span>
+                              Riwayat transfer: <strong className="text-[#F2F1ED]">{ledger.payouts.length}x</strong>
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+
+                      {/* Financial numbers + Pay CTA */}
+                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between lg:justify-end gap-3 sm:gap-5 border-t lg:border-t-0 border-[#292D35]/70 pt-3 lg:pt-0">
+                        <div className="grid grid-cols-3 gap-3 sm:gap-5 text-left sm:text-right flex-1 sm:flex-initial">
+                          <div>
+                            <span className="block text-[10px] uppercase text-[#787D87]">Total Fee</span>
+                            <span className="font-tabular text-xs sm:text-sm font-bold text-[#F2F1ED]">
+                              {formatRupiah(ledger.totalFee)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] uppercase text-[#787D87]">Terbayar</span>
+                            <span className="font-tabular text-xs sm:text-sm font-bold text-emerald-400">
+                              {formatRupiah(ledger.totalPaid)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] uppercase text-[#787D87]">Sisa</span>
+                            <span
+                              className={`font-tabular text-xs sm:text-sm font-extrabold ${
+                                ledger.remainingDue > 0 ? 'text-rose-300' : 'text-emerald-400'
+                              }`}
+                            >
+                              {formatRupiah(ledger.remainingDue)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {ledger.remainingDue === 0 && ledger.totalFee > 0 && (
+                            <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-700/50">
+                              Lunas
+                            </span>
+                          )}
+                          {onAddFreelancePayout && (
+                            <button
+                              type="button"
+                              onClick={() => openPayoutModal(ledger)}
+                              className={`min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 ${
+                                ledger.remainingDue > 0
+                                  ? 'bg-[#C5A572] hover:bg-[#D8C49D] text-[#0B0C0F]'
+                                  : 'bg-[#1D2027] hover:bg-[#272B34] text-[#D8C49D] border border-[#292D35]'
+                              }`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Bayar</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Expanded Details: Eligible Sessions + Payout History */}
+                    {isExpanded && (
+                      <div className="border-t border-[#292D35] bg-[#0E1015] p-3.5 sm:p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        {/* Left: Sessions Handled (>= 03) */}
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-[#D8C49D]">
+                              Rincian Sesi Dihandle ({ledger.sessions.length})
+                            </h4>
+                            <span className="text-[11px] text-[#787D87]">Status &ge; 03 Photo Gallery</span>
+                          </div>
+
+                          {ledger.sessions.length === 0 ? (
+                            <p className="text-xs text-[#787D87] py-3">
+                              Belum ada sesi dengan status 03 Photo Gallery ke atas di tahun {selectedYear}.
+                            </p>
+                          ) : (
+                            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                              {ledger.sessions.map(s => (
+                                <div
+                                  key={s.key}
+                                  className="p-2.5 rounded-lg bg-[#161920] border border-[#252932] flex items-start justify-between gap-2.5 text-xs"
+                                >
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-semibold text-[#F2F1ED] truncate">
+                                        {s.clientName}
+                                      </span>
+                                      <span className="text-[10px] font-mono text-[#C5A572]">
+                                        {s.orderId}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-[#9296A0] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                      <span>{formatDateIndo(s.photoDate)}</span>
+                                      <span className="inline-flex items-center gap-1">
+                                        <Clock className="w-3 h-3 text-[#787D87]" />
+                                        {s.sessionTime} ({s.durationLabel})
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                      <span className="text-[10px] text-[#787D87]">{s.packageName}</span>
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#1D2027] border border-[#292D35] text-[#D8C49D]">
+                                        {STATUS_SHORT_LABEL[s.status] || s.status}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <span className="font-tabular font-bold text-[#F2F1ED] shrink-0">
+                                    {formatRupiah(s.fee)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Right: Payout Transfer History */}
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                              Riwayat Pembayaran ({ledger.payouts.length})
+                            </h4>
+                            <span className="text-[11px] text-[#787D87]">
+                              Total {formatRupiah(ledger.totalPaid)}
+                            </span>
+                          </div>
+
+                          {ledger.payouts.length === 0 ? (
+                            <p className="text-xs text-[#787D87] py-3">
+                              Belum ada pembayaran tercatat untuk {ledger.fgName} di tahun {selectedYear}.
+                            </p>
+                          ) : (
+                            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                              {ledger.payouts.map(p => (
+                                <div
+                                  key={p.id}
+                                  className="p-2.5 rounded-lg bg-[#161920] border border-[#252932] flex items-center justify-between gap-2.5 text-xs"
+                                >
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-mono text-[#F2F1ED]">
+                                        {formatDateIndo(p.date)}
+                                      </span>
+                                      <span className="text-[11px] text-[#9296A0]">· {p.payment_method}</span>
+                                    </div>
+                                    {p.notes && (
+                                      <p className="text-[11px] text-[#787D87] truncate">{p.notes}</p>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="font-tabular font-bold text-emerald-400">
+                                      {formatRupiah(p.amount)}
+                                    </span>
+                                    {onDeleteFreelancePayout && (
+                                      <button
+                                        type="button"
+                                        title="Hapus catatan pembayaran ini"
+                                        onClick={() => {
+                                          if (
+                                            window.confirm(
+                                              `Hapus catatan pembayaran ${formatRupiah(p.amount)} untuk ${ledger.fgName}?`
+                                            )
+                                          ) {
+                                            onDeleteFreelancePayout(ledger.profileKey, p.id);
+                                          }
+                                        }}
+                                        className="p-1.5 rounded-lg text-[#787D87] hover:text-rose-400 hover:bg-rose-950/40 transition-colors"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Modal: Catat Pembayaran Freelance */}
+      {payoutTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#171A20] border border-[#292D35] rounded-2xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#292D35]">
+              <div>
+                <h3 className="text-sm font-bold text-[#F2F1ED]">
+                  Catat Pembayaran Freelance
+                </h3>
+                <p className="text-xs text-[#9296A0] mt-0.5">
+                  Fotografer: <strong className="text-[#D8C49D]">{payoutTarget.fgName}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayoutTarget(null)}
+                className="p-1.5 rounded-lg text-[#9296A0] hover:text-[#F2F1ED] hover:bg-[#232730]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitPayout} className="p-5 space-y-4 text-xs">
+              {/* Mini summary */}
+              <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[#111318] border border-[#292D35]">
+                <div>
+                  <span className="block text-[10px] text-[#787D87]">Total Fee</span>
+                  <span className="font-tabular font-bold text-[#F2F1ED]">
+                    {formatRupiah(payoutTarget.totalFee)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[#787D87]">Terbayar</span>
+                  <span className="font-tabular font-bold text-emerald-400">
+                    {formatRupiah(payoutTarget.totalPaid)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[#787D87]">Sisa</span>
+                  <span className="font-tabular font-bold text-rose-300">
+                    {formatRupiah(payoutTarget.remainingDue)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[#D8C49D] font-semibold">Nominal Bayar (Rp)</label>
+                  {payoutTarget.remainingDue > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPayoutAmount(String(payoutTarget.remainingDue))}
+                      className="text-[11px] text-[#C5A572] hover:underline"
+                    >
+                      Isi penuh ({formatRupiah(payoutTarget.remainingDue)})
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  step={1000}
+                  required
+                  value={payoutAmount}
+                  onChange={e => {
+                    setPayoutAmount(e.target.value);
+                    setPayoutError(null);
+                  }}
+                  placeholder="Contoh: 250000"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#111318] border border-[#292D35] text-sm font-tabular font-bold text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                />
+                <p className="text-[11px] text-[#787D87]">
+                  Bisa diisi penuh untuk pelunasan atau sebagian (cicilan).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-[#D8C49D] font-semibold">Tanggal Transfer</label>
+                  <input
+                    type="date"
+                    required
+                    value={payoutDate}
+                    onChange={e => setPayoutDate(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#111318] border border-[#292D35] text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[#D8C49D] font-semibold">Metode Pembayaran</label>
+                  <select
+                    value={payoutMethod}
+                    onChange={e => setPayoutMethod(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#111318] border border-[#292D35] text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                  >
+                    {PAYOUT_METHODS.map(m => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[#D8C49D] font-semibold">Catatan (opsional)</label>
+                <input
+                  type="text"
+                  value={payoutNotes}
+                  onChange={e => setPayoutNotes(e.target.value)}
+                  placeholder="Mis. Fee sesi wisuda minggu ke-2"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#111318] border border-[#292D35] text-[#F2F1ED] focus:outline-none focus:border-[#C5A572]"
+                />
+              </div>
+
+              {payoutError && (
+                <p className="text-xs text-rose-400 font-medium">{payoutError}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPayoutTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-[#111318] border border-[#292D35] text-[#9296A0] hover:text-[#F2F1ED] font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#C5A572] to-[#D8C49D] hover:from-[#D8C49D] hover:to-[#C5A572] text-[#0B0C0F] font-bold shadow-md"
+                >
+                  Simpan Pembayaran
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

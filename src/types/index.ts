@@ -95,12 +95,30 @@ export interface ClientSessionItem {
   drive_raw_subfolder_id?: string;
 }
 
+export interface FreelancePayoutItem {
+  id: string;
+  date: string;
+  amount: number;
+  payment_method: string;
+  notes?: string;
+  year: number;
+  created_at: string;
+}
+
 /** Data tambahan tiap fotografer (disimpan per nama FG). */
 export interface PhotographerProfile {
   email?: string;
   whatsapp?: string;
   /** Kirim undangan Google Calendar ke email FG ini. */
   calendar_enabled?: boolean;
+  /** Tarif fee freelance per 1 jam (Rp). 0 atau kosong = Owner/Internal (tidak masuk tanggungan freelance). */
+  fee_per_hour?: number;
+  /** Aturan hitung sesi <= 30 menit: 'percent_50' (50% dari tarif 1 jam) atau 'fixed' (nominal pasti). */
+  half_hour_mode?: 'percent_50' | 'fixed';
+  /** Nominal pasti (Rp) untuk sesi <= 30 menit bila half_hour_mode === 'fixed'. */
+  fee_half_hour_fixed?: number;
+  /** Riwayat transfer pembayaran fee freelance (tersimpan di studio_settings.photographer_profiles). */
+  payouts?: FreelancePayoutItem[];
 }
 
 export type PhotographerProfiles = Record<string, PhotographerProfile>;

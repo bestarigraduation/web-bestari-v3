@@ -532,9 +532,13 @@ export default function App() {
             <FinanceView
               transactions={store.transactions}
               clients={store.clients}
+              photographers={store.photographers}
+              photographerProfiles={store.photographerProfiles}
               selectedYear={store.selectedYear}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onRemoveOrphanTransactions={store.removeOrphanTransactions}
+              onAddFreelancePayout={store.addFreelancePayout}
+              onDeleteFreelancePayout={store.deleteFreelancePayout}
             />
           )}
 

@@ -17,6 +17,7 @@ import {
   MessageTemplates,
   DriveConfigSettings,
   FgWorkflowState,
+  FreelancePayoutItem,
   PhotographerProfile,
   PhotographerProfiles
 } from '../types';
@@ -2852,29 +2853,96 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return true;
   };
 
-  const cleanProfile = (profile: PhotographerProfile): PhotographerProfile => ({
-    email: profile.email?.trim().toLowerCase() || undefined,
-    whatsapp: profile.whatsapp?.trim() || undefined,
-    calendar_enabled: Boolean(profile.calendar_enabled && profile.email?.trim())
-  });
+  const cleanProfile = (
+    profile: PhotographerProfile,
+    fallbackPayouts?: FreelancePayoutItem[]
+  ): PhotographerProfile => {
+    const feePerHour = Math.max(0, Math.round(Number(profile.fee_per_hour || 0)));
+    const halfMode: 'percent_50' | 'fixed' | undefined =
+      feePerHour > 0 ? (profile.half_hour_mode === 'fixed' ? 'fixed' : 'percent_50') : undefined;
+    const halfFixed =
+      halfMode === 'fixed' ? Math.max(0, Math.round(Number(profile.fee_half_hour_fixed || 0))) : undefined;
+    const payouts = profile.payouts !== undefined ? profile.payouts : fallbackPayouts;
+    return {
+      email: profile.email?.trim().toLowerCase() || undefined,
+      whatsapp: profile.whatsapp?.trim() || undefined,
+      calendar_enabled: Boolean(profile.calendar_enabled && profile.email?.trim()),
+      fee_per_hour: feePerHour > 0 ? feePerHour : undefined,
+      half_hour_mode: halfMode,
+      fee_half_hour_fixed: halfFixed && halfFixed > 0 ? halfFixed : undefined,
+      payouts: Array.isArray(payouts) && payouts.length > 0 ? payouts : undefined
+    };
+  };
 
   const updatePhotographerProfile = (name: string, profile: PhotographerProfile) => {
-    const next = cleanProfile(profile);
     const prevProfile = photographerProfiles[name] || {};
+    const next = cleanProfile(profile, prevProfile.payouts);
     setPhotographerProfiles(prev => ({ ...prev, [name]: next }));
     if (
       prevProfile.email !== next.email ||
       Boolean(prevProfile.calendar_enabled) !== Boolean(next.calendar_enabled) ||
-      prevProfile.whatsapp !== next.whatsapp
+      prevProfile.whatsapp !== next.whatsapp ||
+      Number(prevProfile.fee_per_hour || 0) !== Number(next.fee_per_hour || 0) ||
+      prevProfile.half_hour_mode !== next.half_hour_mode ||
+      Number(prevProfile.fee_half_hour_fixed || 0) !== Number(next.fee_half_hour_fixed || 0)
     ) {
       addLog({
-        action: 'Update Kontak Fotografer',
+        action: 'Update Profil & Fee Fotografer',
         event_type: 'data_update',
-        details: `Memperbarui kontak ${name}: email ${next.email || '-'}, WhatsApp ${
-          next.whatsapp || '-'
+        details: `Memperbarui ${name}: email ${next.email || '-'}, fee/jam ${
+          next.fee_per_hour ? `Rp ${next.fee_per_hour.toLocaleString('id-ID')}` : 'Owner/Rp 0'
         }, Google Calendar ${next.calendar_enabled ? 'aktif' : 'nonaktif'}.`
       });
     }
+  };
+
+  const addFreelancePayout = (
+    fgName: string,
+    payout: Omit<FreelancePayoutItem, 'id' | 'created_at'>
+  ) => {
+    const amount = Math.max(0, Math.round(Number(payout.amount || 0)));
+    if (!fgName.trim() || amount <= 0) return;
+    const item: FreelancePayoutItem = {
+      ...payout,
+      amount,
+      id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      created_at: new Date().toISOString()
+    };
+    setPhotographerProfiles(prev => {
+      const existing = prev[fgName] || {};
+      const nextPayouts = [item, ...(existing.payouts || [])];
+      return {
+        ...prev,
+        [fgName]: { ...existing, payouts: nextPayouts }
+      };
+    });
+    addLog({
+      action: 'Pembayaran Freelance Dicatat',
+      event_type: 'payment',
+      details: `Transfer fee freelance ke ${fgName} sebesar Rp ${amount.toLocaleString('id-ID')} (${
+        payout.payment_method || 'Transfer Bank'
+      })${payout.notes ? ` · ${payout.notes}` : ''}.`
+    });
+  };
+
+  const deleteFreelancePayout = (fgName: string, payoutId: string) => {
+    setPhotographerProfiles(prev => {
+      const existing = prev[fgName];
+      if (!existing?.payouts) return prev;
+      const nextPayouts = existing.payouts.filter(p => p.id !== payoutId);
+      return {
+        ...prev,
+        [fgName]: {
+          ...existing,
+          payouts: nextPayouts.length > 0 ? nextPayouts : undefined
+        }
+      };
+    });
+    addLog({
+      action: 'Hapus Catatan Pembayaran Freelance',
+      event_type: 'payment',
+      details: `Menghapus 1 riwayat transfer freelance untuk ${fgName}.`
+    });
   };
 
   const deletePhotographer = (name: string) => {
@@ -3111,6 +3179,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     photographers,
     photographerProfiles,
     updatePhotographerProfile,
+    addFreelancePayout,
+    deleteFreelancePayout,
     fgAutomationStatus,
     fgBoardKeyMissing,
     runFgAutomationNow,
