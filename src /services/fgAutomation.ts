@@ -118,18 +118,7 @@ export interface AutomationContext {
   addons: AddOnItem[];
   profiles: PhotographerProfiles;
   today: string;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function htmlLink(url: string, label: string): string {
-  return `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+  fgH1Template?: string;
 }
 
 export function buildSessionEventBody(
@@ -138,47 +127,55 @@ export function buildSessionEventBody(
   ctx: AutomationContext
 ): CalendarEventBody {
   const fgName = c.photographer?.trim() || 'Tim FG';
-  const waLink = buildFgClientWaLink(c, fgName);
+  const waLink = buildFgClientWaLink(c, fgName, ctx.fgH1Template);
   const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
   const addonsText = addonNames(c, ctx.addons).join(', ') || '-';
-  const notesHtml = escapeHtml(c.notes?.trim() || '-').replace(/\r?\n/g, '<br>');
+  const notesText = (c.notes?.trim() || '-').replace(/\r?\n/g, '\n');
+  const escAttr = (u: string) => u.replace(/"/g, '&quot;');
+  const escText = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const waAnchor = waLink
+    ? `<a href="${escAttr(waLink)}">Chat WhatsApp ${escText(c.client_name || 'Klien')} (H-1)</a>`
+    : '(nomor WhatsApp klien belum ada)';
+  const driveAnchor = c.drive_folder_url
+    ? `<a href="${escAttr(c.drive_folder_url)}">Buka Folder Google Drive Klien</a>`
+    : '(folder Drive belum dibuat, hubungi admin)';
+  const portalAnchor = `<a href="${escAttr(portalUrl)}">Buka Portal Tim FG</a>`;
+
   const lines = [
-    'SESI FOTO WISUDA · BESTARI GRADUATION',
-    '',
-    `Klien : ${escapeHtml(c.client_name || '-')}`,
-    `WhatsApp : ${escapeHtml(c.phone || '-')}`,
-    `Instagram : ${escapeHtml(c.instagram || '-')}`,
-    `Kampus : ${escapeHtml(c.campus || '-')}`,
-    `Lokasi / spot : ${escapeHtml(c.photo_location || '-')}`,
-    `Hari, tanggal : ${escapeHtml(formatDayDateIndoLong(c.photo_date))}`,
-    `Jam : ${escapeHtml(formatSessionTimeLabel(c.session_time))}`,
-    `Paket : ${escapeHtml(c.package_name || '-')} (kuota ${c.edit_quota || 0} edit)`,
-    `Add-on : ${escapeHtml(addonsText)}`,
-    `Catatan konsep : ${notesHtml}`,
-    `Order ID : ${escapeHtml(c.order_id)}`,
+    'BESTARI GRADUATION · JADWAL SESI FOTO',
     '',
     '💬 Hubungi klien H-1 (sekali klik, pesan sudah terisi):',
-    waLink
-      ? htmlLink(waLink, `Chat WhatsApp ${c.client_name || 'Klien'} (H-1)`)
-      : '(nomor WhatsApp klien belum ada)',
+    waAnchor,
     '',
     '📁 Folder utama klien (JPG ke subfolder JPG, RAW pilihan ke subfolder RAW):',
-    c.drive_folder_url
-      ? htmlLink(c.drive_folder_url, 'Buka Folder Google Drive Klien')
-      : '(folder Drive belum dibuat, hubungi admin)',
+    driveAnchor,
     '',
     '🔗 Detail & tombol status di Portal Tim FG:',
-    htmlLink(portalUrl, 'Buka Portal Tim FG'),
+    portalAnchor,
     '',
-    'Setelah semua JPG terunggah, tekan "JPG Selesai Diunggah" di Portal Tim FG.'
+    'Setelah semua JPG terunggah, tekan "JPG Selesai Diunggah" di Portal Tim FG.',
+    '',
+    'DATA KLIEN',
+    `Klien : ${c.client_name || '-'}`,
+    `WhatsApp : ${c.phone || '-'}`,
+    `Instagram : ${c.instagram || '-'}`,
+    `Kampus : ${c.campus || '-'}`,
+    `Lokasi / spot : ${c.photo_location || '-'}`,
+    `Hari, tanggal : ${formatDayDateIndoLong(c.photo_date)}`,
+    `Jam : ${formatSessionTimeLabel(c.session_time)}`,
+    `Paket : ${c.package_name || '-'} (kuota ${c.edit_quota || 0} edit)`,
+    `Add-on : ${addonsText}`,
+    `Catatan konsep : ${notesText}`,
+    `Order ID : ${c.order_id}`
   ];
 
   const range = parseSessionRange(c.photo_date, c.session_time);
   const date = normalizeIsoDate(c.photo_date) || ctx.today;
   return {
-    summary: `📸 Sesi Foto: ${c.client_name} · ${c.campus || '-'}`,
+    summary: `📸 BESTARI: ${c.client_name} · ${c.campus || '-'}`,
     location: [c.photo_location, c.campus].filter(Boolean).join(', '),
-    description: lines.join('<br>'),
+    description: lines.join('\n'),
     start: range ? { dateTime: range.start, timeZone: STUDIO_TIME_ZONE } : { date },
     end: range ? { dateTime: range.end, timeZone: STUDIO_TIME_ZONE } : { date: addDaysIso(date, 1) },
     attendees: [{ email }],
@@ -202,29 +199,32 @@ export function buildRawEventBody(
     raw && raw.found > 0 ? `kurang ${missing.length} dari ${expected}` : `${expected} file`;
   const rawFolderUrl = c.drive_raw_folder_url || c.drive_folder_url;
   const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
+  const escAttr = (u: string) => u.replace(/"/g, '&quot;');
+  const rawFolderAnchor = rawFolderUrl
+    ? `<a href="${escAttr(rawFolderUrl)}">Buka Folder RAW di Google Drive</a>`
+    : '(folder belum tersedia, hubungi admin)';
+  const portalAnchor = `<a href="${escAttr(portalUrl)}">Buka Portal Tim FG</a>`;
   const lines = [
     'TUGAS UPLOAD RAW PILIHAN KLIEN · BESTARI GRADUATION',
     '',
-    `Klien : ${escapeHtml(c.client_name)} (${escapeHtml(c.campus || '-')})`,
-    `Klien setor list : ${escapeHtml(c.selection_submitted_at || '-')}`,
+    '📁 Upload ke subfolder RAW:',
+    rawFolderAnchor,
+    '',
+    '🔗 Portal Tim FG:',
+    portalAnchor,
+    '',
+    `Klien : ${c.client_name} (${c.campus || '-'})`,
+    `Klien setor list : ${c.selection_submitted_at || '-'}`,
     `Progres : ${raw ? `${raw.found}/${expected} file terdeteksi` : `0/${expected} file`}`,
     '',
     `Kode foto yang ${raw && raw.found > 0 ? 'belum ada' : 'perlu diunggah'}:`,
-    escapeHtml(missing.join(', ') || '-'),
-    '',
-    '📁 Upload ke subfolder RAW:',
-    rawFolderUrl
-      ? htmlLink(rawFolderUrl, 'Buka Subfolder RAW di Google Drive')
-      : '(folder belum tersedia, hubungi admin)',
-    '',
-    '🔗 Portal Tim FG:',
-    htmlLink(portalUrl, 'Buka Portal Tim FG'),
+    missing.join(', ') || '-',
     '',
     'Nama file jangan diubah. Acara ini pindah ke hari ini setiap hari dan hilang otomatis setelah semua RAW terdeteksi.'
   ];
   return {
     summary: `⏳ Upload RAW: ${c.client_name} · ${remainingText}`,
-    description: lines.join('<br>'),
+    description: lines.join('\n'),
     start: { date: ctx.today },
     end: { date: addDaysIso(ctx.today, 1) },
     attendees: [{ email }],
@@ -396,17 +396,43 @@ export async function runFgAutomation(
     const effective: ClientBooking = { ...c, fg_workflow: { ...wf, raw: rawState } };
 
     const multiSessions = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+    // Fallback untuk klien lama dengan 2 FG gabungan di kolom photographer (mis. "Adil & Ivandra") tanpa array sessions
+    const fallbackCombinedFgs =
+      !multiSessions && /[&+]/.test(c.photographer || '')
+        ? (c.photographer || '')
+            .split(/\s*[&+]\s*/)
+            .map(n => n.trim())
+            .filter(isFgAssigned)
+        : [];
+    const effectiveMultiSessions =
+      multiSessions ||
+      (fallbackCombinedFgs.length > 1
+        ? fallbackCombinedFgs.map((fgName, idx) => ({
+            id: `fg${idx + 1}`,
+            session_no: idx + 1,
+            package_id: c.package_id,
+            package_name: c.package_name,
+            package_price: c.package_price,
+            edit_quota: c.edit_quota,
+            session_time: c.session_time,
+            photo_location: c.photo_location,
+            photographer: fgName,
+            notes: c.notes,
+            drive_jpg_subfolder_url: c.drive_jpg_folder_url,
+            drive_raw_subfolder_url: c.drive_raw_folder_url
+          }))
+        : null);
 
     if (!calendarBlocked) {
       // 3. Acara sesi foto (per sesi bila multi-sesi, agar undangan hanya masuk ke masing-masing FG)
       try {
-        if (multiSessions) {
+        if (effectiveMultiSessions) {
           const prevMap = { ...(wf.gcal_sessions || {}) };
           const nextMap: Record<string, CalendarEventRef> = { ...prevMap };
           let changed = false;
 
           if (sessionShouldBeManaged(c, ctx.today)) {
-            for (const s of multiSessions) {
+            for (const s of effectiveMultiSessions) {
               const email = calendarEmailFor(ctx.profiles, s.photographer);
               const existingRef = prevMap[s.id];
               if (email) {
@@ -414,7 +440,9 @@ export async function runFgAutomation(
                   ...effective,
                   photographer: s.photographer,
                   session_time: s.session_time || c.session_time,
-                  package_name: `${s.package_name} (Sesi ${s.session_no}/${multiSessions.length})`,
+                  package_name: multiSessions
+                    ? `${s.package_name} (Sesi ${s.session_no}/${effectiveMultiSessions.length})`
+                    : s.package_name,
                   edit_quota: s.edit_quota || c.edit_quota,
                   photo_location: s.photo_location || c.photo_location,
                   notes: s.notes || c.notes,
@@ -423,18 +451,24 @@ export async function runFgAutomation(
                 const baseBody = buildSessionEventBody(sessionClient, email, ctx);
                 const body: CalendarEventBody = {
                   ...baseBody,
-                  summary: `📸 Sesi ${s.session_no}/${multiSessions.length}: ${c.client_name} · ${c.campus || '-'}`
+                  summary: multiSessions
+                    ? `📸 BESTARI (Sesi ${s.session_no}/${effectiveMultiSessions.length}): ${c.client_name} · ${c.campus || '-'}`
+                    : `📸 BESTARI: ${c.client_name} · ${c.campus || '-'}`
                 };
-                const sig = simpleHash(JSON.stringify(body));
-                if (!existingRef || existingRef.sig !== sig) {
+                const sig = `v3:${simpleHash(JSON.stringify(body))}`;
+                const emailChanged = Boolean(existingRef && existingRef.email !== email);
+                const isLegacyInvite = Boolean(existingRef && !existingRef.sig.startsWith('v3:'));
+                if (!existingRef || emailChanged || (!isLegacyInvite && existingRef.sig !== sig)) {
+                  // Sertakan hash email pada eventId agar saat ganti FG, Google Calendar selalu membuat undangan baru yang pasti terkirim
                   const eventId =
-                    existingRef?.event_id || buildDeterministicEventId('bgs', `${c.id}-${s.id}`);
-                  // Bila FG diganti, hapus undangan lama dulu sebelum buat baru bila email berbeda
-                  if (existingRef && existingRef.email !== email) {
+                    existingRef && !emailChanged
+                      ? existingRef.event_id
+                      : buildDeterministicEventId('bgs', `${c.id}-${s.id}-${simpleHash(email)}`);
+                  if (emailChanged && existingRef) {
                     await deleteCalendarEvent(existingRef.event_id, 'all').catch(() => {});
                   }
                   await syncCalendarEvent(
-                    existingRef && existingRef.email === email ? existingRef : undefined,
+                    existingRef && !emailChanged ? existingRef : undefined,
                     eventId,
                     body,
                     'all'
@@ -442,9 +476,9 @@ export async function runFgAutomation(
                   nextMap[s.id] = { event_id: eventId, email, sig, synced_at: nowIso };
                   changed = true;
                   res.logs.push({
-                    action: existingRef ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
+                    action: existingRef && !emailChanged ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
                     details: `Acara Sesi ${s.session_no} (${s.session_time}) ${c.client_name} ${
-                      existingRef ? 'diperbarui' : 'dikirim'
+                      existingRef && !emailChanged ? 'diperbarui' : 'dikirim'
                     } ke ${s.photographer} (${email}).`
                   });
                 }
@@ -483,16 +517,29 @@ export async function runFgAutomation(
           const email = calendarEmailFor(ctx.profiles, c.photographer);
           if (email) {
             const body = buildSessionEventBody(effective, email, ctx);
-            const sig = simpleHash(JSON.stringify(body));
-            if (!wf.gcal_session || wf.gcal_session.sig !== sig) {
-              const eventId = wf.gcal_session?.event_id || buildDeterministicEventId('bgs', c.id);
-              await syncCalendarEvent(wf.gcal_session, eventId, body, 'all');
+            const sig = `v3:${simpleHash(JSON.stringify(body))}`;
+            const emailChanged = Boolean(wf.gcal_session && wf.gcal_session.email !== email);
+            const isLegacyInvite = Boolean(wf.gcal_session && !wf.gcal_session.sig.startsWith('v3:'));
+            if (!wf.gcal_session || emailChanged || (!isLegacyInvite && wf.gcal_session.sig !== sig)) {
+              const eventId =
+                wf.gcal_session && !emailChanged
+                  ? wf.gcal_session.event_id
+                  : buildDeterministicEventId('bgs', `${c.id}-${simpleHash(email)}`);
+              if (emailChanged && wf.gcal_session) {
+                await deleteCalendarEvent(wf.gcal_session.event_id, 'all').catch(() => {});
+              }
+              await syncCalendarEvent(
+                wf.gcal_session && !emailChanged ? wf.gcal_session : undefined,
+                eventId,
+                body,
+                'all'
+              );
               const ref: CalendarEventRef = { event_id: eventId, email, sig, synced_at: nowIso };
               res.workflowPatch = { ...(res.workflowPatch || {}), gcal_session: ref, calendar_error: undefined };
               res.logs.push({
-                action: wf.gcal_session ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
+                action: wf.gcal_session && !emailChanged ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
                 details: `Acara sesi foto ${c.client_name} ${
-                  wf.gcal_session ? 'diperbarui' : 'dikirim'
+                  wf.gcal_session && !emailChanged ? 'diperbarui' : 'dikirim'
                 } ke ${c.photographer} (${email}).`
               });
             }
