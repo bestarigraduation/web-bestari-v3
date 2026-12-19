@@ -884,8 +884,8 @@ export function subscribeAdminLiveQueues(callbacks: {
     if (!supabase) return;
     const [reqRes, subRes, fgRes] = await Promise.all([
       supabase.from('booking_requests').select('*').order('created_at', { ascending: false }),
-      supabase.from('portal_submissions').select('*'),
-      supabase.from('fg_updates').select('*')
+      supabase.from('portal_submissions').select('*').order('created_at', { ascending: true }),
+      supabase.from('fg_updates').select('*').order('created_at', { ascending: true })
     ]);
     if (reqRes.data) callbacks.onNewPublicRequest(reqRes.data as BookingRequest[]);
     if (subRes.data && subRes.data.length > 0) {

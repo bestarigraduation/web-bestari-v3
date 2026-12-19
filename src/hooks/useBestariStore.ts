@@ -410,6 +410,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
   // Phase 2 + Cloud Supabase Synchronization
   const hasHydratedFromServerRef = useRef(false);
+  const [hasHydrated, setHasHydrated] = useState(false);
   const skipNextServerSyncRef = useRef(false);
   const knownSupabaseRef = useRef<KnownSupabaseIds>(createEmptyKnownIds());
   const fgBoardHashRef = useRef<string>('');
@@ -525,6 +526,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   useEffect(() => {
     if (!isAdminAuthenticated) {
       hasHydratedFromServerRef.current = false;
+      setHasHydrated(false);
       knownSupabaseRef.current = createEmptyKnownIds();
       return;
     }
@@ -638,6 +640,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
       if (!cancelled) {
         hasHydratedFromServerRef.current = true;
+        setHasHydrated(true);
         // Satu kali sinkron penuh setelah data dimuat (mis. memindahkan jadwal & email FG ke papan Portal FG)
         if (isCloudAdminReady) {
           window.setTimeout(() => {
@@ -656,8 +659,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   }, [isAdminAuthenticated, isCloudAdminReady]);
 
   // Real-time Supabase queue listeners (Public Bookings, Client Portal actions, FG Field Updates)
+  // WAJIB menunggu hasHydrated=true agar hasil portal_submissions tidak terhapus sebelum data klien dari Supabase selesai dimuat.
   useEffect(() => {
-    if (!isAdminAuthenticated || !isCloudAdminReady) return;
+    if (!isAdminAuthenticated || !isCloudAdminReady || !hasHydrated) return;
 
     const unsub = subscribeAdminLiveQueues({
       onNewPublicRequest: (cloudReqs: BookingRequest[]) => {
@@ -691,29 +695,48 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         ].slice(0, 100));
       },
       onPortalSubmissions: (items: PortalSubmissionDoc[]) => {
-        const pending = items.filter(it => !processingQueueIdsRef.current.has(it.id));
+        const pending = items
+          .filter(it => !processingQueueIdsRef.current.has(it.id))
+          .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
         if (pending.length === 0) return;
-        pending.forEach(it => processingQueueIdsRef.current.add(it.id));
+
+        // Pastikan hanya memproses dan menghapus antrean yang kliennya sudah ada di memori
+        const knownClientIds = new Set(clientsRef.current.map(c => c.id));
+        const matchedPending = pending.filter(it => knownClientIds.has(it.client_id));
+        if (matchedPending.length === 0) return;
+        matchedPending.forEach(it => processingQueueIdsRef.current.add(it.id));
 
         const nowIso = new Date().toISOString();
         const todayStr = nowIso.split('T')[0];
 
+        // Pastikan perubahan dari Portal Klien langsung tersimpan balik ke Supabase
+        skipNextServerSyncRef.current = false;
+
         setClients(prev =>
           prev.map(c => {
-            const matches = pending.filter(p => p.client_id === c.id);
+            const matches = matchedPending.filter(p => p.client_id === c.id);
             if (matches.length === 0) return c;
             let updated = { ...c };
             for (const sub of matches) {
               if (sub.action === 'start_selection') {
-                const deadline = new Date();
-                deadline.setDate(deadline.getDate() + 5);
-                updated = {
-                  ...updated,
-                  status: 'selection_pending',
-                  file_uploaded: true,
-                  selection_deadline: deadline.toISOString().split('T')[0],
-                  updated_at: nowIso
-                };
+                // Jangan pernah turunkan status klien yang sudah mengirim pilihan foto / sedang editing / selesai
+                const alreadyPastSelection =
+                  updated.selection_submitted ||
+                  updated.status === 'selection_submitted' ||
+                  updated.status === 'editing' ||
+                  updated.status === 'final_access' ||
+                  updated.status === 'completed';
+                if (!alreadyPastSelection) {
+                  const deadline = new Date();
+                  deadline.setDate(deadline.getDate() + 5);
+                  updated = {
+                    ...updated,
+                    status: 'selection_pending',
+                    file_uploaded: true,
+                    selection_deadline: deadline.toISOString().split('T')[0],
+                    updated_at: nowIso
+                  };
+                }
               } else if (sub.action === 'submit_selection') {
                 const ids = Array.isArray(sub.selected_ids) ? sub.selected_ids : [];
                 const editingDeadline = new Date();
@@ -783,9 +806,25 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           })
         );
 
-        const editSubs = pending.filter(p => p.action === 'request_edit');
-        if (editSubs.length > 0) {
+        const selectionSubs = matchedPending.filter(p => p.action === 'submit_selection');
+        const editSubs = matchedPending.filter(p => p.action === 'request_edit');
+        if (selectionSubs.length > 0 || editSubs.length > 0) {
           setNotifications(prev => [
+            ...selectionSubs.map(sub => {
+              const target = clientsRef.current.find(c => c.id === sub.client_id);
+              const name = target?.client_name || 'Klien';
+              const count = Array.isArray(sub.selected_ids) ? sub.selected_ids.length : 0;
+              return {
+                id: `notif-sel-${sub.id}`,
+                type: 'selection_submitted' as const,
+                title: `List Foto Edit Masuk · ${name}`,
+                message: `${name} telah mengirim ${count} pilihan foto untuk diedit melalui Portal Klien.`,
+                timestamp: sub.created_at || nowIso,
+                read: false,
+                order_id: target?.order_id,
+                client_id: sub.client_id
+              };
+            }),
             ...editSubs.map(sub => {
               const target = clientsRef.current.find(c => c.id === sub.client_id);
               const name = target?.client_name || 'Klien';
@@ -804,10 +843,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           ].slice(0, 100));
         }
 
-        void deleteProcessedQueueDocs(
-          'portal_submissions',
-          pending.map(p => p.id)
-        );
+        const matchedIds = matchedPending.map(p => p.id);
+        window.setTimeout(() => {
+          void deleteProcessedQueueDocs('portal_submissions', matchedIds);
+        }, 1500);
       },
       onFgUpdates: (items: FgFieldUpdateDoc[]) => {
         const pending = items.filter(it => !processingQueueIdsRef.current.has(it.id));
@@ -930,7 +969,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     });
 
     return () => unsub();
-  }, [isAdminAuthenticated, isCloudAdminReady]);
+  }, [isAdminAuthenticated, isCloudAdminReady, hasHydrated]);
 
   // Sync any local mutations back to Express cache & Cloud Supabase (debounced 250ms)
   const hasPendingLocalWriteRef = useRef(false);
